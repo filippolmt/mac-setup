@@ -9,7 +9,7 @@ jobs:
   lint-and-stub-test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: shellcheck setup.sh tests/*.sh
       - name: End-of-run notices for every FileVault state (stubbed)
         run: tests/end-notices.sh
@@ -18,7 +18,7 @@ jobs:
     runs-on: macos-latest # Apple Silicon
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Unknown argument stops with usage
         run: |
           if ./setup.sh --bogus 2>err.txt; then echo "expected a non-zero exit"; exit 1; fi
