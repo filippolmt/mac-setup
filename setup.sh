@@ -1,5 +1,6 @@
 #!/bin/bash
 # Installs the base app list with Homebrew; --dev adds the developer list.
+# Also makes zsh load Homebrew (.zprofile) and, with --dev, Atuin (.zshrc), in $ZDOTDIR or ~.
 # Re-runs install what is missing, upgrade what is listed and never remove anything.
 #
 # Run from a clone (./setup.sh) to use the lists next to the script, or piped:
@@ -13,22 +14,25 @@ die() {
   exit 1
 }
 
-# Prints the path of a list in brewfiles/: the local copy, or a download when piped.
+# Sets list_path to a list in brewfiles/: the local copy, or a download when piped.
+# A global, not stdout: inside $(…) bash would turn off set -e for the function.
 list_file() {
-  if [[ -z "$tmp_dir" ]]; then
-    echo "$script_dir/brewfiles/$1"
+  if [[ -z "${tmp_dir}" ]]; then
+    list_path="${script_dir}/brewfiles/$1"
     return
   fi
-  local url="https://raw.githubusercontent.com/filippolmt/mac-setup/$ref/brewfiles/$1"
-  curl -fsSL "$url" -o "$tmp_dir/$1" || die "Could not download the app list from $url. See the curl error above, then run the command again."
-  echo "$tmp_dir/$1"
+  local url="https://raw.githubusercontent.com/filippolmt/mac-setup/${ref}/brewfiles/$1"
+  curl -fsSL "${url}" -o "${tmp_dir}/$1" || die "Could not download the app list from ${url}. See the curl error above, then run the command again."
+  list_path="${tmp_dir}/$1"
 }
 
 # Appends line ($3) to file ($1) unless a line matches the grep pattern ($2).
 # Adds a newline first when the file does not end with one, so line never joins the last line.
 append_once() {
   grep -qs "$2" "$1" && return
-  if [[ -s "$1" && -n "$(tail -c 1 "$1")" ]]; then
+  local last_char=""
+  [[ ! -s "$1" ]] || last_char="$(tail -c 1 "$1")"
+  if [[ -n "${last_char}" ]]; then
     printf '\n' >>"$1"
   fi
   printf '%s\n' "$3" >>"$1"
@@ -45,7 +49,9 @@ main() {
     printf 'Usage: setup.sh [--dev]\n  --dev  also install the developer apps\n' >&2
     exit 2
   fi
-  [[ "$(uname -m)" == arm64 ]] || die "This script supports only Apple Silicon Macs (this one is $(uname -m))."
+  local arch
+  arch="$(uname -m)"
+  [[ "${arch}" == arm64 ]] || die "This script supports only Apple Silicon Macs (this one is ${arch})."
 
   ref="${MAC_SETUP_REF:-main}"
   tmp_dir=""
@@ -53,17 +59,18 @@ main() {
   trap '[[ -z "$keepalive_pid" ]] || kill "$keepalive_pid" 2>/dev/null; [[ -z "$tmp_dir" ]] || rm -rf "$tmp_dir"' EXIT
 
   local source="${BASH_SOURCE[0]:-}"
-  if [[ -n "$source" && -f "$source" ]]; then
-    script_dir="$(cd "$(dirname "$source")" && pwd)"
+  if [[ -n "${source}" && -f "${source}" ]]; then
+    script_dir="$(cd "$(dirname "${source}")" && pwd)"
   else
     tmp_dir="$(mktemp -d)"
   fi
 
   local list brewfile brewfiles=()
   for list in "${lists[@]}"; do
-    brewfile="$(list_file "$list.Brewfile")"
-    [[ -f "$brewfile" ]] || die "App list not found: $brewfile"
-    brewfiles+=("$brewfile")
+    list_file "${list}.Brewfile"
+    brewfile="${list_path}"
+    [[ -f "${brewfile}" ]] || die "App list not found: ${brewfile}"
+    brewfiles+=("${brewfile}")
   done
 
   echo "NetBird installs a system service: enter your Mac password if asked."
@@ -75,32 +82,36 @@ main() {
   disown  # piped, bash would print "Terminated" when the trap kills it
 
   local brew_prefix=/opt/homebrew # shortcut: Apple Silicon only (/opt/homebrew), add /usr/local if Intel Macs are ever supported
-  if [[ ! -x "$brew_prefix/bin/brew" ]]; then
+  if [[ ! -x "${brew_prefix}/bin/brew" ]]; then
     echo "Installing Homebrew (and the Xcode Command Line Tools if missing): this can take several minutes."
     local installer
     installer="$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" ||
       die "Could not download the Homebrew installer. Check the internet connection and run this script again."
     # Non-interactive: the installer never prompts (with a piped stdin it would switch to this mode anyway)
     # and relies on the sudo credential cached above.
-    NONINTERACTIVE=1 /bin/bash -c "$installer" ||
+    NONINTERACTIVE=1 /bin/bash -c "${installer}" ||
       die "The Homebrew installer failed (see its output above). Fix the cause and run this script again."
   fi
-  eval "$("$brew_prefix/bin/brew" shellenv)"
+  local shellenv
+  # Not fatal: the stub tests have no brew at this path, and a real failure stops at brew bundle below.
+  shellenv="$("${brew_prefix}/bin/brew" shellenv)" || true
+  eval "${shellenv}"
 
   # Load Homebrew in new Terminal windows. Same check as the installer's, so a `shellenv zsh` line counts too.
-  append_once ~/.zprofile "eval \"\\\$($brew_prefix/bin/brew shellenv[^\"]*)\"" "eval \"\$($brew_prefix/bin/brew shellenv)\""
+  local zdotdir="${ZDOTDIR:-${HOME}}"
+  append_once "${zdotdir}/.zprofile" "eval \"\\\$(${brew_prefix}/bin/brew shellenv[^\"]*)\"" "eval \"\$(${brew_prefix}/bin/brew shellenv)\""
 
   # Never call `brew bundle cleanup`: apps outside the lists must stay.
   for brewfile in "${brewfiles[@]}"; do
-    echo "Installing the apps from $brewfile"
-    brew bundle install --file "$brewfile" ||
+    echo "Installing the apps from ${brewfile}"
+    brew bundle install --file "${brewfile}" ||
       die "Some apps failed to install (see the brew output above). Fix the cause and run this script again."
   done
 
   # Atuin replaces the shell history search only once zsh loads it.
   # The command -v guard keeps new shells quiet if atuin is later uninstalled.
-  if $dev; then
-    append_once ~/.zshrc 'atuin init zsh' "command -v atuin >/dev/null && eval \"\$(atuin init zsh)\""
+  if ${dev}; then
+    append_once "${zdotdir}/.zshrc" 'atuin init zsh' "command -v atuin >/dev/null && eval \"\$(atuin init zsh)\""
   fi
 
   echo "Done: every app is installed (lists: ${lists[*]})."
@@ -108,11 +119,11 @@ main() {
   # Read-only check: never change FileVault. isactive exits 0 = on, 1 = off, 2 = on but busy, other = error.
   local filevault_rc=0
   fdesetup isactive >/dev/null 2>&1 || filevault_rc=$?
-  case $filevault_rc in
+  case ${filevault_rc} in
     0 | 2) ;;
     1) echo "Warning: FileVault is off, so this Mac's disk is not encrypted."
        echo "Turn it on in System Settings > Privacy & Security > FileVault." ;;
-    *) echo "Note: Could not check FileVault (fdesetup exit code $filevault_rc). Check it in System Settings > Privacy & Security > FileVault." ;;
+    *) echo "Note: Could not check FileVault (fdesetup exit code ${filevault_rc}). Check it in System Settings > Privacy & Security > FileVault." ;;
   esac
 
   echo "NetBird is installed but not connected to any network: open Netbird UI from Applications and connect it yourself."

@@ -1,0 +1,2 @@
+# Every optional check on: the scripts are small enough to keep clean, and CI runs shellcheck with this file.
+enable=all
