@@ -14,7 +14,8 @@ brewfile="$script_dir/brewfiles/base.Brewfile"
 command -v brew >/dev/null || die "Homebrew is not installed. Install it from https://brew.sh and run this script again."
 [[ -f "$brewfile" ]] || die "App list not found: $brewfile"
 
-echo "Some apps (NetBird) install a system service: enter your Mac password if asked."
+echo "NetBird installs a system service: enter your Mac password if asked."
+echo "If macOS asks whether to open \"Netbird UI\", click Open: setup waits until you do."
 sudo -v || die "Administrator access is required to install the apps."
 # Keep the sudo credential fresh until this script exits, so installs never stall on an expired prompt.
 while true; do sudo -n true; sleep 50; kill -0 "$$" || exit; done 2>/dev/null &
