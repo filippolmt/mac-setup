@@ -17,7 +17,7 @@ echo "NetBird installs a system service: enter your Mac password if asked."
 echo "If macOS asks whether to open \"Netbird UI\", click Open: setup waits until you do."
 sudo -v || die "Administrator access is required to install the apps."
 # Keep the sudo credential fresh until this script exits, so installs never stall on an expired prompt.
-while true; do sudo -n true; sleep 50; kill -0 "$$" || exit; done 2>/dev/null &
+while true; do sudo -n true; sleep 50; kill -0 "$$" || exit; done >/dev/null 2>&1 &
 keepalive_pid=$!
 trap 'kill "$keepalive_pid" 2>/dev/null' EXIT
 
@@ -45,3 +45,15 @@ brew bundle install --file "$brewfile" ||
   die "Some apps failed to install (see the brew output above). Fix the cause and run this script again."
 
 echo "Done: every app in the base list is installed."
+
+# Read-only check: never change FileVault. isactive exits 0 = on, 1 = off, 2 = on but busy, other = error.
+filevault_rc=0
+fdesetup isactive >/dev/null 2>&1 || filevault_rc=$?
+case $filevault_rc in
+  0 | 2) ;;
+  1) echo "Warning: FileVault is off, so this Mac's disk is not encrypted."
+     echo "Turn it on in System Settings > Privacy & Security > FileVault." ;;
+  *) echo "Note: Could not check FileVault (fdesetup exit code $filevault_rc). Check it in System Settings > Privacy & Security > FileVault." ;;
+esac
+
+echo "NetBird is installed but not connected to any network: open Netbird UI from Applications and connect it yourself."
