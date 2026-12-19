@@ -22,9 +22,27 @@ jobs:
       - name: First run
         timeout-minutes: 15
         run: |
-          # DIAG: snapshot the process tree if the install stalls
-          (sleep 300; echo "=== ps after 5m ==="; ps -axww -o pid,ppid,etime,user,command | grep -vE 'kernel_task|/System/Library|/usr/libexec|/usr/sbin' ) &
+          # DIAG: when `open Netbird UI.app` stalls, capture why, then kill it
+          mkdir -p diag
+          (
+            until pid=$(pgrep -f '^open /Applications/Netbird UI.app'); do sleep 2; done
+            sleep 45
+            ui=$(pgrep -f 'Netbird UI.app/netbird-ui' | head -1)
+            echo "=== open pid=$pid ui pid=$ui ==="
+            screencapture -x diag/screen.png || echo "screencapture failed"
+            sudo sample "$pid" 3 -file diag/open.sample.txt >/dev/null 2>&1 || true
+            [ -n "$ui" ] && sample "$ui" 3 -file diag/ui.sample.txt >/dev/null 2>&1 || true
+            sudo log show --last 3m --style compact --predicate 'process == "open" OR process == "netbird-ui" OR process == "tccd" OR subsystem == "com.apple.launchservices"' > diag/log.txt 2>&1 || true
+            ps -axww -o pid,ppid,etime,user,command > diag/ps.txt
+            echo "=== killing open ==="; sudo kill "$pid"
+          ) &
           ./setup.sh
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diag
+          path: diag/
       - name: Base list is installed
         run: brew bundle check --no-upgrade --verbose --file brewfiles/base.Brewfile
       - name: Second run

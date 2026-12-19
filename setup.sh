@@ -14,6 +14,13 @@ brewfile="$script_dir/brewfiles/base.Brewfile"
 command -v brew >/dev/null || die "Homebrew is not installed. Install it from https://brew.sh and run this script again."
 [[ -f "$brewfile" ]] || die "App list not found: $brewfile"
 
+echo "Some apps (NetBird) install a system service: enter your Mac password if asked."
+sudo -v || die "Administrator access is required to install the apps."
+# Keep the sudo credential fresh until this script exits, so installs never stall on an expired prompt.
+while true; do sudo -n true; sleep 50; kill -0 "$$" || exit; done 2>/dev/null &
+keepalive_pid=$!
+trap 'kill "$keepalive_pid" 2>/dev/null' EXIT
+
 echo "Installing the base apps from $brewfile"
 # Never call `brew bundle cleanup`: apps outside the list must stay.
 brew bundle install --file "$brewfile" ||
