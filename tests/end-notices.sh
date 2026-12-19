@@ -7,6 +7,8 @@ repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 stubs="$(mktemp -d)"
 trap 'rm -rf "$stubs"' EXIT
 for cmd in brew sudo; do printf '#!/bin/sh\nexit 0\n' >"$stubs/$cmd"; done
+# Without /opt/homebrew/bin/brew, setup.sh downloads and runs the Homebrew installer: serve a no-op one.
+printf '#!/bin/sh\necho true\n' >"$stubs/curl"
 cat >"$stubs/fdesetup" <<'STUB'
 #!/bin/sh
 exit "$FAKE_FDESETUP_RC"
@@ -17,7 +19,7 @@ fail() { printf 'FAIL (fdesetup exit %s): %s\n' "$1" "$2" >&2; exit 1; }
 
 for rc in 0 1 2 12; do
   out="$stubs/out-$rc"
-  FAKE_FDESETUP_RC=$rc PATH="$stubs:$PATH" "$repo/setup.sh" >"$out" 2>&1 || fail "$rc" "setup failed: $(cat "$out")"
+  FAKE_FDESETUP_RC=$rc HOME="$stubs" PATH="$stubs:$PATH" "$repo/setup.sh" >"$out" 2>&1 || fail "$rc" "setup failed: $(cat "$out")"
   grep -qF "NetBird is installed but not connected" "$out" || fail "$rc" "no NetBird reminder"
   case $rc in
     1) grep -qF "FileVault is off" "$out" || fail "$rc" "no FileVault warning"
