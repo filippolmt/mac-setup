@@ -70,4 +70,4 @@ Docker Desktop needs a paid Docker subscription for commercial use in companies 
 - The lists are `brewfiles/base.Brewfile` and `brewfiles/dev.Brewfile`.
 - From a clone, `./setup.sh` (or `./setup.sh --dev`) uses the lists next to it and downloads nothing.
 - Piped, the script downloads the lists from `MAC_SETUP_REF` (branch, tag or commit; default `main`). To test a branch: `curl -fsSL https://raw.githubusercontent.com/filippolmt/mac-setup/<branch>/setup.sh | MAC_SETUP_REF=<branch> bash`.
-- Tests: `shellcheck setup.sh tests/*.sh` and `tests/end-notices.sh`. CI runs them and the real setup on a macOS runner.
+- Tests: `shellcheck setup.sh tests/*.sh`, `tests/end-notices.sh` and `tests/shell-config.sh`. CI runs them and the real setup on a macOS runner.

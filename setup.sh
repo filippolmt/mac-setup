@@ -24,12 +24,23 @@ list_file() {
   echo "$tmp_dir/$1"
 }
 
+# Appends line ($3) to file ($1) unless a line matches the grep pattern ($2).
+# Adds a newline first when the file does not end with one, so line never joins the last line.
+append_once() {
+  grep -qs "$2" "$1" && return
+  if [[ -s "$1" && -n "$(tail -c 1 "$1")" ]]; then
+    printf '\n' >>"$1"
+  fi
+  printf '%s\n' "$3" >>"$1"
+}
+
 # Everything runs from main, called on the last line: piped, bash has then read the whole
 # script before any command can consume the rest of stdin.
 main() {
-  local lists=(base)
+  local lists=(base) dev=false
   if [[ $# -eq 1 && $1 == --dev ]]; then
     lists+=(dev)
+    dev=true
   elif [[ $# -ne 0 ]]; then
     printf 'Usage: setup.sh [--dev]\n  --dev  also install the developer apps\n' >&2
     exit 2
@@ -77,10 +88,7 @@ main() {
   eval "$("$brew_prefix/bin/brew" shellenv)"
 
   # Load Homebrew in new Terminal windows. Same check as the installer's, so a `shellenv zsh` line counts too.
-  local shellenv_line="eval \"\$($brew_prefix/bin/brew shellenv)\""
-  if ! grep -qs "eval \"\\\$($brew_prefix/bin/brew shellenv[^\"]*)\"" ~/.zprofile; then
-    printf '%s\n' "$shellenv_line" >>~/.zprofile
-  fi
+  append_once ~/.zprofile "eval \"\\\$($brew_prefix/bin/brew shellenv[^\"]*)\"" "eval \"\$($brew_prefix/bin/brew shellenv)\""
 
   # Never call `brew bundle cleanup`: apps outside the lists must stay.
   for brewfile in "${brewfiles[@]}"; do
@@ -90,8 +98,9 @@ main() {
   done
 
   # Atuin replaces the shell history search only once zsh loads it.
-  if [[ " ${lists[*]} " == *" dev "* ]] && ! grep -qs 'atuin init zsh' ~/.zshrc; then
-    printf '%s\n' "eval \"\$(atuin init zsh)\"" >>~/.zshrc
+  # The command -v guard keeps new shells quiet if atuin is later uninstalled.
+  if $dev; then
+    append_once ~/.zshrc 'atuin init zsh' "command -v atuin >/dev/null && eval \"\$(atuin init zsh)\""
   fi
 
   echo "Done: every app is installed (lists: ${lists[*]})."

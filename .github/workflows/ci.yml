@@ -13,6 +13,8 @@ jobs:
       - run: shellcheck setup.sh tests/*.sh
       - name: End-of-run notices for every FileVault state (stubbed)
         run: tests/end-notices.sh
+      - name: Shell config lines are written once (stubbed)
+        run: tests/shell-config.sh
 
   setup:
     runs-on: macos-latest # Apple Silicon
