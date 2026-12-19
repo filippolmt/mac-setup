@@ -1,0 +1,14 @@
+repos:
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.12.0.1
+    hooks:
+      - id: shellcheck
+  - repo: local
+    hooks:
+      - id: stub-tests
+        name: stubbed tests (every tests/*.sh)
+        # The tests stub Homebrew, so they refuse to run where the real one is installed: CI covers that case.
+        entry: bash -c 'if [ -e /opt/homebrew/bin/brew ]; then echo "stub tests skipped where Homebrew is installed; CI runs them"; exit 0; fi; for t in tests/*.sh; do "$t" || exit 1; done'
+        language: system
+        pass_filenames: false
+        files: ^(setup\.sh|tests/|brewfiles/)

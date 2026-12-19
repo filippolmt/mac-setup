@@ -11,10 +11,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: shellcheck setup.sh tests/*.sh
-      - name: End-of-run notices for every FileVault state (stubbed)
-        run: tests/end-notices.sh
-      - name: Shell config lines are written once (stubbed)
-        run: tests/shell-config.sh
+      - name: Stubbed tests (every tests/*.sh)
+        run: for t in tests/*.sh; do echo "== $t"; "$t"; done
 
   setup:
     runs-on: macos-latest # Apple Silicon
@@ -27,7 +25,7 @@ jobs:
           grep -q '^Usage:' err.txt
       - name: A failed download stops with a message
         run: |
-          out=$(MAC_SETUP_REF=no-such-ref bash < setup.sh 2>&1) && { echo "expected a failure"; exit 1; }
+          out=$(MAC_SETUP_REF=no-such-ref /bin/bash < setup.sh 2>&1) && { echo "expected a failure"; exit 1; }
           echo "$out"
           grep -F "Error: Could not download the app list" <<<"$out"
       - name: First run with --dev, piped from the raw URL
@@ -48,7 +46,8 @@ jobs:
           ) &
           clicker=$!
           trap 'rc=$?; kill "$clicker" 2>/dev/null || true; [ "$rc" = 0 ] || screencapture -x screen.png || true' EXIT
-          curl -fsSL "https://raw.githubusercontent.com/filippolmt/mac-setup/$MAC_SETUP_REF/setup.sh" | bash -s -- --dev | tee run1.log
+          # /bin/bash, not the runner's PATH bash: a fresh Mac pipes into bash 3.2.
+          curl -fsSL "https://raw.githubusercontent.com/filippolmt/mac-setup/$MAC_SETUP_REF/setup.sh" | /bin/bash -s -- --dev | tee run1.log
       - name: Upload screenshot
         if: failure()
         uses: actions/upload-artifact@v7
