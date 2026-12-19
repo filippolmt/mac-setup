@@ -6,7 +6,7 @@ on:
     branches: [main]
 
 jobs:
-  shellcheck:
+  lint-and-stub-test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -16,7 +16,7 @@ jobs:
 
   setup:
     runs-on: macos-latest # Apple Silicon
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Unknown argument stops with usage
@@ -76,6 +76,11 @@ jobs:
           # A ref that does not exist: any download from the clone would fail the run.
           MAC_SETUP_REF: no-such-ref
         run: ./setup.sh
+      - name: Third run with --dev, from the clone
+        timeout-minutes: 15
+        env:
+          MAC_SETUP_REF: no-such-ref
+        run: ./setup.sh --dev
       - name: Profile loads Homebrew exactly once
         run: |
           count=$(grep -c 'brew shellenv' ~/.zprofile || true)

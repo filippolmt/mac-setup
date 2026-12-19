@@ -3,12 +3,19 @@
 # with brew, sudo and fdesetup stubbed on PATH. CI covers only the runner's real FileVault state.
 set -euo pipefail
 
+# setup.sh calls /opt/homebrew/bin/brew by absolute path, so the brew stub cannot shadow a real one.
+if [[ -e /opt/homebrew/bin/brew ]]; then
+  echo "tests/end-notices.sh is meant for Linux/CI: /opt/homebrew/bin/brew exists, so setup.sh would run the real Homebrew." >&2
+  exit 1
+fi
+
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 stubs="$(mktemp -d)"
 trap 'rm -rf "$stubs"' EXIT
 for cmd in brew sudo; do printf '#!/bin/sh\nexit 0\n' >"$stubs/$cmd"; done
 # Without /opt/homebrew/bin/brew, setup.sh downloads and runs the Homebrew installer: serve a no-op one.
 printf '#!/bin/sh\necho true\n' >"$stubs/curl"
+printf '#!/bin/sh\necho arm64\n' >"$stubs/uname"
 cat >"$stubs/fdesetup" <<'STUB'
 #!/bin/sh
 exit "$FAKE_FDESETUP_RC"
