@@ -10,7 +10,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: shellcheck setup.sh
+      - run: shellcheck setup.sh tests/*.sh
+      - name: End-of-run notices for every FileVault state (stubbed)
+        run: tests/end-notices.sh
 
   setup:
     runs-on: macos-latest # Apple Silicon
@@ -40,13 +42,24 @@ jobs:
           ) &
           clicker=$!
           trap 'rc=$?; kill "$clicker" 2>/dev/null || true; [ "$rc" = 0 ] || screencapture -x screen.png || true' EXIT
-          curl -fsSL "https://raw.githubusercontent.com/filippolmt/mac-setup/$MAC_SETUP_REF/setup.sh" | bash
+          curl -fsSL "https://raw.githubusercontent.com/filippolmt/mac-setup/$MAC_SETUP_REF/setup.sh" | bash | tee run1.log
       - name: Upload screenshot
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: screen
           path: screen.png
+      - name: End-of-run notices match this runner's FileVault state
+        run: |
+          rc=0
+          fdesetup isactive || rc=$?
+          echo "CI: fdesetup isactive exited $rc"
+          grep -F "NetBird is installed but not connected" run1.log
+          case $rc in
+            1) grep -F "FileVault is off" run1.log ;;
+            0 | 2) if grep -i "FileVault" run1.log; then echo "unexpected FileVault output"; exit 1; fi ;;
+            *) grep -F "Could not check FileVault" run1.log ;;
+          esac
       - name: Base list is installed
         run: brew bundle check --no-upgrade --verbose --file brewfiles/base.Brewfile
       - name: Second run, from the clone
