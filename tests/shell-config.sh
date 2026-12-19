@@ -11,11 +11,18 @@ repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 stubs="$(mktemp -d)"
 trap 'rm -rf "$stubs"' EXIT
 for cmd in brew sudo fdesetup; do printf '#!/bin/sh\nexit 0\n' >"${stubs}/${cmd}"; done
-# The Oh My Zsh URL serves an installer that creates $ZSH and logs one line per run; any other URL a no-op.
+# The Oh My Zsh URL serves a fake installer: like the real one it creates $ZSH and, only when
+# .zshrc is missing, writes a template; it logs one line per run. Any other URL serves a no-op.
 cat >"${stubs}/curl" <<'STUB'
 #!/bin/sh
 case "$*" in
-  *ohmyzsh*) echo 'mkdir "$ZSH" && echo "keep=$KEEP_ZSHRC chsh=$CHSH runzsh=$RUNZSH" >>"$HOME/omz-runs"' ;;
+  *ohmyzsh*) cat <<'INSTALLER'
+mkdir "$ZSH" && touch "$ZSH/oh-my-zsh.sh"
+rc="${ZDOTDIR:-$HOME}/.zshrc"
+[ -e "$rc" ] || echo '# omz template' >"$rc"
+echo "keep=$KEEP_ZSHRC chsh=$CHSH runzsh=$RUNZSH zsh=$ZSH" >>"$HOME/omz-runs"
+INSTALLER
+  ;;
   *) echo true ;;
 esac
 STUB
@@ -44,7 +51,7 @@ if grep -q atuin "${stubs}/.zshrc"; then fail "base run wrote the Atuin line" "$
 run --dev
 run --dev
 runs="$(cat "${stubs}/omz-runs" || true)"
-[[ "${runs}" == "keep=yes chsh=no runzsh=no" ]] || fail "Oh My Zsh installer not run exactly once, unattended, keeping .zshrc:" "${stubs}/omz-runs"
+[[ "${runs}" == "keep=yes chsh=no runzsh=no zsh=${stubs}/.oh-my-zsh" ]] || fail "Oh My Zsh installer not run exactly once, unattended, keeping .zshrc:" "${stubs}/omz-runs"
 
 n="$(grep -c 'brew shellenv' "${stubs}/.zprofile" || true)"
 [[ "${n}" == 1 ]] || fail "brew shellenv written ${n} times in .zprofile:" "${stubs}/.zprofile"
@@ -58,11 +65,23 @@ cp "${stubs}/dotfiles.zshrc" "${stubs}/.zshrc"
 run --dev
 cmp -s "${stubs}/.zshrc" "${stubs}/dotfiles.zshrc" || fail "setup.sh changed a .zshrc that already loads Atuin:" "${stubs}/.zshrc"
 
-# With ZDOTDIR set, zsh reads its files from there: the lines go there, ~ stays as it was.
+# A folder without oh-my-zsh.sh is left alone, with a warning.
+mv "${stubs}/.oh-my-zsh" "${stubs}/omz.ok"
+mkdir "${stubs}/.oh-my-zsh"
+run --dev
+grep -q 'has no oh-my-zsh.sh' "${stubs}/out" || fail "no warning for a folder without oh-my-zsh.sh:" "${stubs}/out"
+rmdir "${stubs}/.oh-my-zsh"
+mv "${stubs}/omz.ok" "${stubs}/.oh-my-zsh"
+
+# With ZDOTDIR set and no .zshrc there, zsh reads its files from there: Oh My Zsh goes in
+# $ZDOTDIR/ohmyzsh as the installer's default, its template comes first, then the lines; ~ stays as it was.
 zdot="${stubs}/zdot"
 mkdir "${zdot}"
 cp "${stubs}/.zshrc" "${stubs}/zshrc.before"
 run --dev
+[[ -d "${zdot}/ohmyzsh" ]] || fail "ZDOTDIR run did not install Oh My Zsh in \$ZDOTDIR/ohmyzsh:" "${stubs}/omz-runs"
+first="$(head -n 1 "${zdot}/.zshrc" || true)"
+[[ "${first}" == "# omz template" ]] || fail "ZDOTDIR .zshrc does not start with the installer template:" "${zdot}/.zshrc"
 for f in .zprofile .zshrc; do
   n="$(grep -c 'brew shellenv\|atuin init zsh' "${zdot}/${f}" || true)"
   [[ "${n}" == 1 ]] || fail "ZDOTDIR ${f}:" "${zdot}/${f}"

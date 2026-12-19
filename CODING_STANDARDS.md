@@ -6,6 +6,7 @@ Judgement calls for reviewing changes; shellcheck (`.shellcheckrc`, every check 
 
 - Re-runs add nothing twice and remove nothing: they install what is missing and upgrade what is listed, with no `brew bundle cleanup` and no uninstall.
 - Writes to the user's shell startup files go through `append_once`, in `${ZDOTDIR:-$HOME}`, and only when no line matches the check pattern. Those files may belong to the user's dotfiles (chezmoi), so the pattern should match the forms a user would write: for Atuin any line containing `atuin init zsh`.
+- The one exception: a third-party installer (Oh My Zsh) may write its own `.zshrc` template, only when the file is missing and with the option that keeps an existing one.
 - Every write that a re-run could repeat gets a re-run assertion in `tests/`.
 - Errors stop with `die` and a message that says what to do next.
 

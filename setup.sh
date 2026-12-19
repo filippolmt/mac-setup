@@ -112,8 +112,14 @@ main() {
   if ${dev}; then
     # Oh My Zsh, before the Atuin line: with no .zshrc yet, the installer writes its template one.
     # An existing .zshrc (chezmoi) is kept; the installer stops with an error if the folder exists.
-    local omz_dir="${ZSH:-${HOME}/.oh-my-zsh}"
-    if [[ ! -d "${omz_dir}" ]]; then
+    # Same default folder as the installer: $ZDOTDIR/ohmyzsh when ZDOTDIR is set and is not ~.
+    local omz_dir="${HOME}/.oh-my-zsh"
+    [[ -z "${ZDOTDIR:-}" || "${ZDOTDIR}" == "${HOME}" ]] || omz_dir="${ZDOTDIR}/ohmyzsh"
+    omz_dir="${ZSH:-${omz_dir}}"
+    if [[ -d "${omz_dir}" && ! -f "${omz_dir}/oh-my-zsh.sh" ]]; then
+      echo "Warning: ${omz_dir} exists but has no oh-my-zsh.sh, so zsh cannot load Oh My Zsh."
+      echo "Move that folder away and run this script again to reinstall it."
+    elif [[ ! -d "${omz_dir}" ]]; then
       echo "Installing Oh My Zsh in ${omz_dir}"
       local omz_installer
       omz_installer="$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" ||
