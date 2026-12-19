@@ -43,3 +43,8 @@ jobs:
       - name: Second run
         timeout-minutes: 15
         run: ./setup.sh
+      - name: Profile loads Homebrew exactly once
+        run: |
+          count=$(grep -c 'brew shellenv' ~/.zprofile || true)
+          echo "brew shellenv lines in ~/.zprofile: $count"
+          test "$count" = 1
