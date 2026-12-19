@@ -49,7 +49,7 @@ jobs:
           curl -fsSL "https://raw.githubusercontent.com/filippolmt/mac-setup/$MAC_SETUP_REF/setup.sh" | bash -s -- --dev | tee run1.log
       - name: Upload screenshot
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: screen
           path: screen.png
