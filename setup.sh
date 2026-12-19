@@ -34,6 +34,7 @@ main() {
     printf 'Usage: setup.sh [--dev]\n  --dev  also install the developer apps\n' >&2
     exit 2
   fi
+  [[ "$(uname -m)" == arm64 ]] || die "This script supports only Apple Silicon Macs (this one is $(uname -m))."
 
   ref="${MAC_SETUP_REF:-main}"
   tmp_dir=""
@@ -62,7 +63,7 @@ main() {
   keepalive_pid=$!
   disown  # piped, bash would print "Terminated" when the trap kills it
 
-  local brew_prefix=/opt/homebrew # Apple Silicon only
+  local brew_prefix=/opt/homebrew # shortcut: Apple Silicon only (/opt/homebrew), add /usr/local if Intel Macs are ever supported
   if [[ ! -x "$brew_prefix/bin/brew" ]]; then
     echo "Installing Homebrew (and the Xcode Command Line Tools if missing): this can take several minutes."
     local installer
