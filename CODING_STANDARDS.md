@@ -8,7 +8,7 @@ Judgement calls for reviewing changes; shellcheck (`.shellcheckrc`, every check 
 - Writes to the user's shell startup files go through `append_once`, in `${ZDOTDIR:-$HOME}`, and only when no line matches the check pattern. Those files may belong to the user's dotfiles (chezmoi), so the pattern should match the forms a user would write: for Atuin any line containing `atuin init zsh`.
 - The one exception: a third-party installer (Oh My Zsh) may write its own `.zshrc` template in `${ZDOTDIR:-$HOME}`, only when the file is missing and with the option that keeps an existing one.
 - Every write that a re-run could repeat gets a re-run assertion in `tests/`.
-- Errors stop with `die` and a message that says what to do next. A step whose failure leaves the apps installed and only the shell less comfortable (folder permissions, a broken Oh My Zsh folder) prints a `Warning:` that says what to do, and the run goes on.
+- Errors stop with `die` and a message that says what to do next. A step whose failure leaves the apps installed and only the shell less comfortable (folder permissions) prints a `Warning:` that says what to do, and the run goes on.
 
 ## tests/
 

@@ -69,19 +69,6 @@ cp "${stubs}/dotfiles.zshrc" "${stubs}/.zshrc"
 run --dev
 cmp -s "${stubs}/.zshrc" "${stubs}/dotfiles.zshrc" || fail "setup.sh changed a .zshrc that already loads Atuin:" "${stubs}/.zshrc"
 
-# A folder without oh-my-zsh.sh is left alone, with a warning.
-# So is a file in its place.
-mv "${stubs}/.oh-my-zsh" "${stubs}/omz.ok"
-mkdir "${stubs}/.oh-my-zsh"
-run --dev
-grep -q 'has no oh-my-zsh.sh' "${stubs}/out" || fail "no warning for a folder without oh-my-zsh.sh:" "${stubs}/out"
-rmdir "${stubs}/.oh-my-zsh"
-touch "${stubs}/.oh-my-zsh"
-run --dev
-grep -q 'has no oh-my-zsh.sh' "${stubs}/out" || fail "no warning for a file in place of Oh My Zsh:" "${stubs}/out"
-rm "${stubs}/.oh-my-zsh"
-mv "${stubs}/omz.ok" "${stubs}/.oh-my-zsh"
-
 # With ZDOTDIR set and no .zshrc there, zsh reads its files from there: Oh My Zsh goes in
 # $ZDOTDIR/ohmyzsh as the installer's default, its template comes first, then the lines; ~ stays as it was.
 zdot="${stubs}/zdot"
