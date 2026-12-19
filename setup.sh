@@ -110,6 +110,13 @@ main() {
   done
 
   if ${dev}; then
+    # zsh-completions caveat: compinit (and Oh My Zsh) reject group-writable completion folders
+    # as insecure. After brew bundle, which can leave share/ group-writable; chmod is idempotent.
+    if [[ -d "${brew_prefix}/share/zsh" ]]; then
+      chmod go-w "${brew_prefix}/share" && chmod -R go-w "${brew_prefix}/share/zsh" ||
+        echo "Warning: could not remove group write from ${brew_prefix}/share; zsh may call its completion folders insecure."
+    fi
+
     # Oh My Zsh, before the Atuin line: with no .zshrc yet, the installer writes its template one.
     # An existing .zshrc (chezmoi) is kept; the installer stops with an error if the folder exists.
     # Same default folder as the installer: $ZDOTDIR/ohmyzsh when ZDOTDIR is set and is not ~.
