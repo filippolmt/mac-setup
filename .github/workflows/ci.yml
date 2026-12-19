@@ -17,6 +17,10 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+      - name: Unknown argument stops with usage
+        run: |
+          if ./setup.sh --bogus 2>err.txt; then echo "expected a non-zero exit"; exit 1; fi
+          grep -q '^Usage:' err.txt
       - name: First run
         timeout-minutes: 15
         run: |
@@ -31,15 +35,19 @@ jobs:
           ) &
           clicker=$!
           trap 'rc=$?; kill "$clicker" 2>/dev/null || true; [ "$rc" = 0 ] || screencapture -x screen.png || true' EXIT
-          ./setup.sh
+          ./setup.sh --dev
       - name: Upload screenshot
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: screen
           path: screen.png
-      - name: Base list is installed
-        run: brew bundle check --no-upgrade --verbose --file brewfiles/base.Brewfile
+      - name: Base and developer lists are installed
+        run: |
+          brew bundle check --no-upgrade --verbose --file brewfiles/base.Brewfile
+          brew bundle check --no-upgrade --verbose --file brewfiles/dev.Brewfile
+      # Without an argument: covers the base-only path. That it installs no developer app
+      # is not asserted here, because the first run already installed them.
       - name: Second run
         timeout-minutes: 15
         run: ./setup.sh
