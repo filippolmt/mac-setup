@@ -63,12 +63,18 @@ secure_zsh_completions() {
 # Installs Oh My Zsh in the installer's default folder ($ZSH, else $ZDOTDIR/ohmyzsh when ZDOTDIR
 # is set and is not ~, else ~/.oh-my-zsh), only when nothing is there yet: an existing folder is
 # skipped (Oh My Zsh updates itself) and the installer would stop with an error on it anyway.
+# One without oh-my-zsh.sh is still skipped, with a warning: zsh cannot load it.
 # KEEP_ZSHRC keeps an existing .zshrc (chezmoi); with none, the installer writes its template.
 install_oh_my_zsh() {
   local omz_dir="${HOME}/.oh-my-zsh"
   [[ -z "${ZDOTDIR:-}" || "${ZDOTDIR}" == "${HOME}" ]] || omz_dir="${ZDOTDIR}/ohmyzsh"
   omz_dir="${ZSH:-${omz_dir}}"
-  [[ ! -e "${omz_dir}" ]] || return 0
+  if [[ -e "${omz_dir}" ]]; then
+    [[ -f "${omz_dir}/oh-my-zsh.sh" ]] && return
+    echo "Warning: ${omz_dir} exists but has no oh-my-zsh.sh, so zsh cannot load Oh My Zsh."
+    echo "Move it away and run this script again to reinstall Oh My Zsh."
+    return
+  fi
   echo "Installing Oh My Zsh in ${omz_dir}"
   run_installer "Oh My Zsh" https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh \
     env ZSH="${omz_dir}" KEEP_ZSHRC=yes RUNZSH=no CHSH=no sh -c
