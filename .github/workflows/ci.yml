@@ -14,11 +14,19 @@ jobs:
 
   setup:
     runs-on: macos-latest # Apple Silicon
+    timeout-minutes: 40
+    env:
+      HOMEBREW_VERBOSE: "1"
     steps:
       - uses: actions/checkout@v4
       - name: First run
-        run: ./setup.sh
+        timeout-minutes: 15
+        run: |
+          # DIAG: snapshot the process tree if the install stalls
+          (sleep 300; echo "=== ps after 5m ==="; ps -axww -o pid,ppid,etime,user,command | grep -vE 'kernel_task|/System/Library|/usr/libexec|/usr/sbin' ) &
+          ./setup.sh
       - name: Base list is installed
         run: brew bundle check --no-upgrade --verbose --file brewfiles/base.Brewfile
       - name: Second run
+        timeout-minutes: 15
         run: ./setup.sh
