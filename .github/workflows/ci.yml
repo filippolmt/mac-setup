@@ -62,3 +62,5 @@ jobs:
           count=$(grep -c 'brew shellenv' ~/.zprofile || true)
           echo "brew shellenv lines in ~/.zprofile: $count"
           test "$count" = 1
+      - name: Homebrew installer skipped when brew is present
+        run: if grep -F "Installing Homebrew" run1.log; then exit 1; fi
