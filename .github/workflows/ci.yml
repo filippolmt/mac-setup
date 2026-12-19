@@ -30,7 +30,7 @@ jobs:
             done
           ) &
           clicker=$!
-          trap 'kill "$clicker" 2>/dev/null; screencapture -x screen.png 2>/dev/null' EXIT
+          trap 'rc=$?; kill "$clicker" 2>/dev/null || true; [ "$rc" = 0 ] || screencapture -x screen.png || true' EXIT
           ./setup.sh
       - name: Upload screenshot
         if: failure()
