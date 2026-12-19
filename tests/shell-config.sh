@@ -1,5 +1,5 @@
 #!/bin/bash
-# Checks that setup.sh adds the Homebrew line to .zprofile once and leaves .zshrc alone, with brew, sudo and fdesetup stubbed on PATH.
+# Checks what setup.sh writes to ~/.zprofile and ~/.zshrc, with brew, sudo and fdesetup stubbed on PATH.
 set -euo pipefail
 
 if [[ -e /opt/homebrew/bin/brew ]]; then
@@ -27,30 +27,35 @@ run() {
     fail "setup.sh $* failed:" "${stubs}/out"
 }
 
-# The installer's own `shellenv zsh` line counts as present.
+# The installer's own `shellenv zsh` line counts as present; ~/.zshrc ends without a newline.
 printf '%s\n' "eval \"\$(/opt/homebrew/bin/brew shellenv zsh)\"" >"${stubs}/.zprofile"
-printf 'alias ll="ls -l"\n' >"${stubs}/.zshrc"
-cp "${stubs}/.zshrc" "${stubs}/zshrc.before"
+printf 'alias ll="ls -l"' >"${stubs}/.zshrc"
+
 run
+if grep -q atuin "${stubs}/.zshrc"; then fail "base run wrote the Atuin line" "${stubs}/.zshrc"; fi
 run --dev
+run --dev
+
 n="$(grep -c 'brew shellenv' "${stubs}/.zprofile" || true)"
 [[ "${n}" == 1 ]] || fail "brew shellenv written ${n} times in .zprofile:" "${stubs}/.zprofile"
-# .zshrc belongs to the user's dotfiles (chezmoi): any write there is drift.
-cmp -s "${stubs}/.zshrc" "${stubs}/zshrc.before" || fail "setup.sh changed .zshrc:" "${stubs}/.zshrc"
+n="$(grep -c 'atuin init zsh' "${stubs}/.zshrc" || true)"
+[[ "${n}" == 1 ]] || fail "Atuin line written ${n} times in .zshrc:" "${stubs}/.zshrc"
+grep -qx 'alias ll="ls -l"' "${stubs}/.zshrc" || fail "the last line of .zshrc was joined:" "${stubs}/.zshrc"
 
-# A .zprofile without a trailing newline: the line goes on its own line.
-printf 'export EDITOR=vi' >"${stubs}/.zprofile"
+# A .zshrc from the dotfiles that already loads Atuin is left byte for byte as it was.
+printf '%s\n' "eval \"\$(atuin init zsh)\"" >"${stubs}/dotfiles.zshrc"
+cp "${stubs}/dotfiles.zshrc" "${stubs}/.zshrc"
 run --dev
-grep -qx 'export EDITOR=vi' "${stubs}/.zprofile" || fail "the last line of .zprofile was joined:" "${stubs}/.zprofile"
-n="$(grep -c 'brew shellenv' "${stubs}/.zprofile" || true)"
-[[ "${n}" == 1 ]] || fail "brew shellenv written ${n} times in .zprofile:" "${stubs}/.zprofile"
+cmp -s "${stubs}/.zshrc" "${stubs}/dotfiles.zshrc" || fail "setup.sh changed a .zshrc that already loads Atuin:" "${stubs}/.zshrc"
 
-# With ZDOTDIR set, zsh reads .zprofile from there: the line goes there, ~ stays as it was.
+# With ZDOTDIR set, zsh reads its files from there: the lines go there, ~ stays as it was.
 zdot="${stubs}/zdot"
 mkdir "${zdot}"
-cp "${stubs}/.zprofile" "${stubs}/zprofile.before"
+cp "${stubs}/.zshrc" "${stubs}/zshrc.before"
 run --dev
-n="$(grep -c 'brew shellenv' "${zdot}/.zprofile" || true)"
-[[ "${n}" == 1 ]] || fail "ZDOTDIR .zprofile:" "${zdot}/.zprofile"
-cmp -s "${stubs}/.zprofile" "${stubs}/zprofile.before" || fail "a ZDOTDIR run changed ~/.zprofile:" "${stubs}/.zprofile"
+for f in .zprofile .zshrc; do
+  n="$(grep -c 'brew shellenv\|atuin init zsh' "${zdot}/${f}" || true)"
+  [[ "${n}" == 1 ]] || fail "ZDOTDIR ${f}:" "${zdot}/${f}"
+done
+cmp -s "${stubs}/.zshrc" "${stubs}/zshrc.before" || fail "a ZDOTDIR run changed ~/.zshrc:" "${stubs}/.zshrc"
 echo "ok: shell config"
