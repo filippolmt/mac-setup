@@ -1,9 +1,10 @@
 #!/bin/bash
-# Installs the base app list with Homebrew. Re-runs install what is missing,
-# upgrade what is listed and never remove anything.
+# Installs the base app list with Homebrew; --dev adds the developer list.
+# Re-runs install what is missing, upgrade what is listed and never remove anything.
 #
 # Run from a clone (./setup.sh) to use the lists next to the script, or piped:
 #   curl -fsSL https://raw.githubusercontent.com/filippolmt/mac-setup/main/setup.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/filippolmt/mac-setup/main/setup.sh | bash -s -- --dev
 # Piped, the lists are downloaded from MAC_SETUP_REF (branch, tag or commit; default main).
 set -euo pipefail
 
@@ -26,6 +27,14 @@ list_file() {
 # Everything runs from main, called on the last line: piped, bash has then read the whole
 # script before any command can consume the rest of stdin.
 main() {
+  local lists=(base)
+  if [[ $# -eq 1 && $1 == --dev ]]; then
+    lists+=(dev)
+  elif [[ $# -ne 0 ]]; then
+    printf 'Usage: setup.sh [--dev]\n  --dev  also install the developer apps\n' >&2
+    exit 2
+  fi
+
   ref="${MAC_SETUP_REF:-main}"
   tmp_dir=""
   keepalive_pid=""
@@ -38,9 +47,12 @@ main() {
     tmp_dir="$(mktemp -d)"
   fi
 
-  local brewfile
-  brewfile="$(list_file base.Brewfile)"
-  [[ -f "$brewfile" ]] || die "App list not found: $brewfile"
+  local list brewfile brewfiles=()
+  for list in "${lists[@]}"; do
+    brewfile="$(list_file "$list.Brewfile")"
+    [[ -f "$brewfile" ]] || die "App list not found: $brewfile"
+    brewfiles+=("$brewfile")
+  done
 
   echo "NetBird installs a system service: enter your Mac password if asked."
   echo "If macOS asks whether to open \"Netbird UI\", click Open: setup waits until you do."
@@ -69,12 +81,14 @@ main() {
     printf '%s\n' "$shellenv_line" >>~/.zprofile
   fi
 
-  echo "Installing the base apps from $brewfile"
-  # Never call `brew bundle cleanup`: apps outside the list must stay.
-  brew bundle install --file "$brewfile" ||
-    die "Some apps failed to install (see the brew output above). Fix the cause and run this script again."
+  # Never call `brew bundle cleanup`: apps outside the lists must stay.
+  for brewfile in "${brewfiles[@]}"; do
+    echo "Installing the apps from $brewfile"
+    brew bundle install --file "$brewfile" ||
+      die "Some apps failed to install (see the brew output above). Fix the cause and run this script again."
+  done
 
-  echo "Done: every app in the base list is installed."
+  echo "Done: every app is installed (lists: ${lists[*]})."
 
   # Read-only check: never change FileVault. isactive exits 0 = on, 1 = off, 2 = on but busy, other = error.
   local filevault_rc=0
