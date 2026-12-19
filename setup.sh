@@ -49,6 +49,7 @@ main() {
   # Keep the sudo credential fresh until this script exits, so installs never stall on an expired prompt.
   while true; do sudo -n true; sleep 50; kill -0 "$$" || exit; done 2>/dev/null &
   keepalive_pid=$!
+  disown  # piped, bash would print "Terminated" when the trap kills it
 
   echo "Installing the base apps from $brewfile"
   # Never call `brew bundle cleanup`: apps outside the list must stay.
