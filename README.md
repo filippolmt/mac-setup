@@ -59,7 +59,7 @@ Developer list (`--dev`, on top of the base list):
 - proximo and toolbox
 - Meslo LG Nerd Font
 - Command-line tools: gh, lazygit, lazydocker, docker-compose, pre-commit, node, tmux, wget, rsync, bind (dig), doggo, telnet, wireguard-tools, fd, fzf, bat, eza, zoxide, procs, dust, duf, btop, navi, fastfetch, mole
-- Shell: zsh, starship, zsh-autosuggestions, zsh-syntax-highlighting, fzf-tab, chezmoi, atuin. Only the programs, except for Atuin: the script appends the line that loads it to `.zshrc`, in `$ZDOTDIR` if set, otherwise `~`.
+- Shell: zsh, starship, zsh-autosuggestions, zsh-syntax-highlighting, fzf-tab, chezmoi, atuin. Only the programs: the script does not touch your shell configuration, so load Atuin from your `.zshrc` (`eval "$(atuin init zsh)"`).
 
 Claude Code comes from the `claude-code@latest` cask, which conflicts with the stable `claude-code` cask. If the stable one is already installed, remove it first with `brew uninstall --cask claude-code`: your settings in `~/.claude` stay.
 

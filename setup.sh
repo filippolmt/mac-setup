@@ -1,6 +1,6 @@
 #!/bin/bash
 # Installs the base app list with Homebrew; --dev adds the developer list.
-# Also makes zsh load Homebrew (.zprofile) and, with --dev, Atuin (.zshrc), in $ZDOTDIR or ~.
+# Also makes zsh load Homebrew from .zprofile ($ZDOTDIR or ~); the rest of the shell setup belongs to your dotfiles.
 # Re-runs install what is missing, upgrade what is listed and never remove anything.
 #
 # Run from a clone (./setup.sh) to use the lists next to the script, or piped:
@@ -41,10 +41,9 @@ append_once() {
 # Everything runs from main, called on the last line: piped, bash has then read the whole
 # script before any command can consume the rest of stdin.
 main() {
-  local lists=(base) dev=false
+  local lists=(base)
   if [[ $# -eq 1 && $1 == --dev ]]; then
     lists+=(dev)
-    dev=true
   elif [[ $# -ne 0 ]]; then
     printf 'Usage: setup.sh [--dev]\n  --dev  also install the developer apps\n' >&2
     exit 2
@@ -107,12 +106,6 @@ main() {
     brew bundle install --file "${brewfile}" ||
       die "Some apps failed to install (see the brew output above). Fix the cause and run this script again."
   done
-
-  # Atuin replaces the shell history search only once zsh loads it.
-  # The command -v guard keeps new shells quiet if atuin is later uninstalled.
-  if ${dev}; then
-    append_once "${zdotdir}/.zshrc" 'atuin init zsh' "command -v atuin >/dev/null && eval \"\$(atuin init zsh)\""
-  fi
 
   echo "Done: every app is installed (lists: ${lists[*]})."
 
