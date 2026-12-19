@@ -6,3 +6,6 @@ brew "netbirdio/tap/netbird", trusted: true
 cask "netbirdio/tap/netbird-ui", trusted: true
 cask "google-chrome", greedy: true
 cask "keepingyouawake", greedy: true
+cask "maccy", greedy: true
+cask "the-unarchiver", greedy: true
+cask "monitorcontrol", greedy: true
