@@ -15,34 +15,29 @@ jobs:
   setup:
     runs-on: macos-latest # Apple Silicon
     timeout-minutes: 40
-    env:
-      HOMEBREW_VERBOSE: "1"
     steps:
       - uses: actions/checkout@v4
       - name: First run
         timeout-minutes: 15
         run: |
-          # DIAG: when `open Netbird UI.app` stalls, capture why, then kill it
-          mkdir -p diag
+          # Runner-only: netbird-ui's postflight runs `open "Netbird UI.app"`, which waits on the
+          # Gatekeeper "downloaded from the Internet" dialog. A user clicks Open; here nobody can,
+          # so click it for them. On failure, keep a screenshot of what is on screen.
           (
-            until pid=$(pgrep -f '^open /Applications/Netbird UI.app'); do sleep 2; done
-            sleep 45
-            ui=$(pgrep -f 'Netbird UI.app/netbird-ui' | head -1)
-            echo "=== open pid=$pid ui pid=$ui ==="
-            screencapture -x diag/screen.png || echo "screencapture failed"
-            sudo sample "$pid" 3 -file diag/open.sample.txt >/dev/null 2>&1 || true
-            [ -n "$ui" ] && sample "$ui" 3 -file diag/ui.sample.txt >/dev/null 2>&1 || true
-            sudo log show --last 3m --style compact --predicate 'process == "open" OR process == "netbird-ui" OR process == "tccd" OR subsystem == "com.apple.launchservices"' > diag/log.txt 2>&1 || true
-            ps -axww -o pid,ppid,etime,user,command > diag/ps.txt
-            echo "=== killing open ==="; sudo kill "$pid"
+            for _ in $(seq 300); do
+              osascript -e 'tell application "System Events" to tell process "CoreServicesUIAgent" to click button "Open" of window 1' >/dev/null 2>&1 && { echo "CI: clicked Open on the Gatekeeper dialog"; exit 0; }
+              sleep 2
+            done
           ) &
+          clicker=$!
+          trap 'kill "$clicker" 2>/dev/null; screencapture -x screen.png 2>/dev/null' EXIT
           ./setup.sh
-      - name: Upload diagnostics
-        if: always()
+      - name: Upload screenshot
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: diag
-          path: diag/
+          name: screen
+          path: screen.png
       - name: Base list is installed
         run: brew bundle check --no-upgrade --verbose --file brewfiles/base.Brewfile
       - name: Second run
