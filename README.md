@@ -70,4 +70,5 @@ Docker Desktop needs a paid Docker subscription for commercial use in companies 
 - The lists are `brewfiles/base.Brewfile` and `brewfiles/dev.Brewfile`.
 - From a clone, `./setup.sh` (or `./setup.sh --dev`) uses the lists next to it and downloads nothing.
 - Piped, the script downloads the lists from `MAC_SETUP_REF` (branch, tag or commit; default `main`). To test a branch: `curl -fsSL https://raw.githubusercontent.com/filippolmt/mac-setup/<branch>/setup.sh | MAC_SETUP_REF=<branch> bash`.
-- Tests: `shellcheck setup.sh tests/*.sh`, `tests/end-notices.sh` and `tests/shell-config.sh`. CI runs them and the real setup on a macOS runner.
+- Checks: `pre-commit run --all-files` runs shellcheck and every `tests/*.sh`. The tests stub Homebrew, so they run only where it is not installed (Linux, CI): on a Mac with Homebrew the hook skips them. CI runs the same hooks and the real setup on a macOS runner; `pre-commit install` runs them before each commit. Renovate keeps the GitHub Actions and the pre-commit hook versions up to date.
+- Conventions for changes and reviews: `CODING_STANDARDS.md`.
