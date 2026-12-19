@@ -11,7 +11,6 @@ die() {
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 brewfile="$script_dir/brewfiles/base.Brewfile"
 
-command -v brew >/dev/null || die "Homebrew is not installed. Install it from https://brew.sh and run this script again."
 [[ -f "$brewfile" ]] || die "App list not found: $brewfile"
 
 echo "NetBird installs a system service: enter your Mac password if asked."
@@ -21,6 +20,24 @@ sudo -v || die "Administrator access is required to install the apps."
 while true; do sudo -n true; sleep 50; kill -0 "$$" || exit; done 2>/dev/null &
 keepalive_pid=$!
 trap 'kill "$keepalive_pid" 2>/dev/null' EXIT
+
+brew_prefix=/opt/homebrew # Apple Silicon only
+if [[ ! -x "$brew_prefix/bin/brew" ]]; then
+  echo "Installing Homebrew (and the Xcode Command Line Tools if missing): this can take several minutes."
+  installer="$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" ||
+    die "Could not download the Homebrew installer. Check the internet connection and run this script again."
+  # Non-interactive: the installer never prompts (with a piped stdin it would switch to this mode anyway)
+  # and relies on the sudo credential cached above.
+  NONINTERACTIVE=1 /bin/bash -c "$installer" ||
+    die "The Homebrew installer failed (see its output above). Fix the cause and run this script again."
+fi
+eval "$("$brew_prefix/bin/brew" shellenv)"
+
+# Load Homebrew in new Terminal windows. Same check as the installer's, so a `shellenv zsh` line counts too.
+shellenv_line="eval \"\$($brew_prefix/bin/brew shellenv)\""
+if ! grep -qs "eval \"\\\$($brew_prefix/bin/brew shellenv[^\"]*)\"" ~/.zprofile; then
+  printf '%s\n' "$shellenv_line" >>~/.zprofile
+fi
 
 echo "Installing the base apps from $brewfile"
 # Never call `brew bundle cleanup`: apps outside the list must stay.
