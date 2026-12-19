@@ -2,10 +2,52 @@
 # greedy: true makes a re-run upgrade casks that otherwise update themselves.
 
 tap "stablyai/orca"
+tap "filippolmt/tap"
 cask "ghostty", greedy: true
+cask "iterm2", greedy: true
 cask "herdr-app", greedy: true
 # Full name on purpose: the bare `orca` cask is an unrelated Plotly package.
 cask "stablyai/orca/orca", trusted: true, greedy: true
 cask "vscodium", greedy: true
 cask "docker-desktop", greedy: true
 cask "claude-code@latest"
+cask "filippolmt/tap/proximo", trusted: true
+cask "filippolmt/tap/toolbox", trusted: true
+cask "font-meslo-lg-nerd-font"
+
+# Command-line tools
+brew "gh"
+brew "lazygit"
+brew "lazydocker"
+brew "docker-compose"
+brew "direnv"
+brew "pre-commit"
+brew "node"
+brew "tmux"
+brew "herdr"
+brew "wget"
+brew "rsync"
+brew "bind"
+brew "doggo"
+brew "telnet"
+brew "wireguard-tools"
+brew "fd"
+brew "fzf"
+brew "bat"
+brew "eza"
+brew "zoxide"
+brew "procs"
+brew "dust"
+brew "duf"
+brew "btop"
+brew "navi"
+brew "fastfetch"
+brew "mole"
+
+# Shell: installs the tools only; their configuration lives in your dotfiles (chezmoi).
+brew "zsh"
+brew "starship"
+brew "zsh-autosuggestions"
+brew "zsh-syntax-highlighting"
+brew "fzf-tab"
+brew "chezmoi"
