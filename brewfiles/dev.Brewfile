@@ -8,4 +8,4 @@ cask "herdr-app", greedy: true
 cask "stablyai/orca/orca", trusted: true, greedy: true
 cask "vscodium", greedy: true
 cask "docker-desktop", greedy: true
-cask "claude-code"
+cask "claude-code@latest"

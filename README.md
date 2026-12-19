@@ -54,6 +54,8 @@ Developer list (`--dev`, on top of the base list):
 - Docker Desktop
 - Claude Code
 
+Claude Code comes from the `claude-code@latest` cask, which conflicts with the stable `claude-code` cask. If the stable one is already installed, remove it first with `brew uninstall --cask claude-code`: your settings in `~/.claude` stay.
+
 Docker Desktop needs a paid Docker subscription for commercial use in companies with 250 or more employees or US $10 million or more in annual revenue: see the [Docker Subscription Service Agreement](https://www.docker.com/legal/docker-subscription-service-agreement/).
 
 ## For maintainers
