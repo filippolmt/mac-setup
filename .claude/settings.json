@@ -1,0 +1,13 @@
+{
+  "extraKnownMarketplaces": {
+    "filippo-skills": {
+      "source": {
+        "source": "github",
+        "repo": "filippolmt/skills"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "shell-scripting@filippo-skills": true
+  }
+}
