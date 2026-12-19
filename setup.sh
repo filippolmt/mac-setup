@@ -1,0 +1,107 @@
+#!/bin/bash
+# Installs the base app list with Homebrew; --dev adds the developer list.
+# Re-runs install what is missing, upgrade what is listed and never remove anything.
+#
+# Run from a clone (./setup.sh) to use the lists next to the script, or piped:
+#   curl -fsSL https://raw.githubusercontent.com/filippolmt/mac-setup/main/setup.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/filippolmt/mac-setup/main/setup.sh | bash -s -- --dev
+# Piped, the lists are downloaded from MAC_SETUP_REF (branch, tag or commit; default main).
+set -euo pipefail
+
+die() {
+  printf 'Error: %s\n' "$1" >&2
+  exit 1
+}
+
+# Prints the path of a list in brewfiles/: the local copy, or a download when piped.
+list_file() {
+  if [[ -z "$tmp_dir" ]]; then
+    echo "$script_dir/brewfiles/$1"
+    return
+  fi
+  local url="https://raw.githubusercontent.com/filippolmt/mac-setup/$ref/brewfiles/$1"
+  curl -fsSL "$url" -o "$tmp_dir/$1" || die "Could not download the app list from $url. See the curl error above, then run the command again."
+  echo "$tmp_dir/$1"
+}
+
+# Everything runs from main, called on the last line: piped, bash has then read the whole
+# script before any command can consume the rest of stdin.
+main() {
+  local lists=(base)
+  if [[ $# -eq 1 && $1 == --dev ]]; then
+    lists+=(dev)
+  elif [[ $# -ne 0 ]]; then
+    printf 'Usage: setup.sh [--dev]\n  --dev  also install the developer apps\n' >&2
+    exit 2
+  fi
+  [[ "$(uname -m)" == arm64 ]] || die "This script supports only Apple Silicon Macs (this one is $(uname -m))."
+
+  ref="${MAC_SETUP_REF:-main}"
+  tmp_dir=""
+  keepalive_pid=""
+  trap '[[ -z "$keepalive_pid" ]] || kill "$keepalive_pid" 2>/dev/null; [[ -z "$tmp_dir" ]] || rm -rf "$tmp_dir"' EXIT
+
+  local source="${BASH_SOURCE[0]:-}"
+  if [[ -n "$source" && -f "$source" ]]; then
+    script_dir="$(cd "$(dirname "$source")" && pwd)"
+  else
+    tmp_dir="$(mktemp -d)"
+  fi
+
+  local list brewfile brewfiles=()
+  for list in "${lists[@]}"; do
+    brewfile="$(list_file "$list.Brewfile")"
+    [[ -f "$brewfile" ]] || die "App list not found: $brewfile"
+    brewfiles+=("$brewfile")
+  done
+
+  echo "NetBird installs a system service: enter your Mac password if asked."
+  echo "If macOS asks whether to open \"Netbird UI\", click Open: setup waits until you do."
+  sudo -v || die "Administrator access is required to install the apps."
+  # Keep the sudo credential fresh until this script exits, so installs never stall on an expired prompt.
+  while true; do sudo -n true; sleep 50; kill -0 "$$" || exit; done >/dev/null 2>&1 &
+  keepalive_pid=$!
+  disown  # piped, bash would print "Terminated" when the trap kills it
+
+  local brew_prefix=/opt/homebrew # shortcut: Apple Silicon only (/opt/homebrew), add /usr/local if Intel Macs are ever supported
+  if [[ ! -x "$brew_prefix/bin/brew" ]]; then
+    echo "Installing Homebrew (and the Xcode Command Line Tools if missing): this can take several minutes."
+    local installer
+    installer="$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" ||
+      die "Could not download the Homebrew installer. Check the internet connection and run this script again."
+    # Non-interactive: the installer never prompts (with a piped stdin it would switch to this mode anyway)
+    # and relies on the sudo credential cached above.
+    NONINTERACTIVE=1 /bin/bash -c "$installer" ||
+      die "The Homebrew installer failed (see its output above). Fix the cause and run this script again."
+  fi
+  eval "$("$brew_prefix/bin/brew" shellenv)"
+
+  # Load Homebrew in new Terminal windows. Same check as the installer's, so a `shellenv zsh` line counts too.
+  local shellenv_line="eval \"\$($brew_prefix/bin/brew shellenv)\""
+  if ! grep -qs "eval \"\\\$($brew_prefix/bin/brew shellenv[^\"]*)\"" ~/.zprofile; then
+    printf '%s\n' "$shellenv_line" >>~/.zprofile
+  fi
+
+  # Never call `brew bundle cleanup`: apps outside the lists must stay.
+  for brewfile in "${brewfiles[@]}"; do
+    echo "Installing the apps from $brewfile"
+    brew bundle install --file "$brewfile" ||
+      die "Some apps failed to install (see the brew output above). Fix the cause and run this script again."
+  done
+
+  echo "Done: every app is installed (lists: ${lists[*]})."
+
+  # Read-only check: never change FileVault. isactive exits 0 = on, 1 = off, 2 = on but busy, other = error.
+  local filevault_rc=0
+  fdesetup isactive >/dev/null 2>&1 || filevault_rc=$?
+  case $filevault_rc in
+    0 | 2) ;;
+    1) echo "Warning: FileVault is off, so this Mac's disk is not encrypted."
+       echo "Turn it on in System Settings > Privacy & Security > FileVault." ;;
+    *) echo "Note: Could not check FileVault (fdesetup exit code $filevault_rc). Check it in System Settings > Privacy & Security > FileVault." ;;
+  esac
+
+  echo "NetBird is installed but not connected to any network: open Netbird UI from Applications and connect it yourself."
+}
+
+main "$@"

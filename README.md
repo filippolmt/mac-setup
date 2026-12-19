@@ -1,2 +1,64 @@
 # mac-setup
 One-command Mac setup with Homebrew
+
+Installs a standard set of apps on a Mac with Apple Silicon (M1 or later). You do not need to know Homebrew: the script installs it if it is missing.
+
+## Run
+
+Open Terminal (Applications > Utilities > Terminal), paste this line and press Return:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/filippolmt/mac-setup/main/setup.sh | bash
+```
+
+Developers also get the developer apps with:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/filippolmt/mac-setup/main/setup.sh | bash -s -- --dev
+```
+
+## What you will be asked
+
+- **Your Mac password**, once, at the start. NetBird installs a system service, so the script needs administrator rights. Terminal shows nothing while you type: type the password and press Return.
+- **Open "Netbird UI"?** macOS may ask whether to open "Netbird UI". Click **Open**: setup waits until you do.
+
+If Homebrew is not installed yet, the script installs it, together with Apple's Command Line Tools when they are missing. This needs no input from you but downloads a lot.
+
+## How long it takes
+
+From a few minutes on a Mac that already has Homebrew to roughly half an hour on a new Mac. It depends mostly on your internet connection.
+
+## When it finishes
+
+- **NetBird is installed but not connected.** Open Netbird UI from Applications and connect it yourself.
+- If FileVault (disk encryption) is off, the script says so. Turn it on in System Settings > Privacy & Security > FileVault.
+
+## Running it again
+
+Run the same command any time. It installs what is missing and upgrades the listed apps. It never removes an app, including apps you installed yourself.
+
+## Apps
+
+Base list (everyone):
+
+- NetBird (command line and Netbird UI)
+- Google Chrome
+- KeepingYouAwake
+
+Developer list (`--dev`, on top of the base list):
+
+- Ghostty
+- Herdr
+- Orca
+- VSCodium
+- Docker Desktop
+- Claude Code
+
+Docker Desktop needs a paid Docker subscription for commercial use in companies with 250 or more employees or US $10 million or more in annual revenue: see the [Docker Subscription Service Agreement](https://www.docker.com/legal/docker-subscription-service-agreement/).
+
+## For maintainers
+
+- The lists are `brewfiles/base.Brewfile` and `brewfiles/dev.Brewfile`.
+- From a clone, `./setup.sh` (or `./setup.sh --dev`) uses the lists next to it and downloads nothing.
+- Piped, the script downloads the lists from `MAC_SETUP_REF` (branch, tag or commit; default `main`). To test a branch: `curl -fsSL https://raw.githubusercontent.com/filippolmt/mac-setup/<branch>/setup.sh | MAC_SETUP_REF=<branch> bash`.
+- Tests: `shellcheck setup.sh tests/*.sh` and `tests/end-notices.sh`. CI runs them and the real setup on a macOS runner.

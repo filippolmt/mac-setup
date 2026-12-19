@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  lint-and-stub-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck setup.sh tests/*.sh
+      - name: End-of-run notices for every FileVault state (stubbed)
+        run: tests/end-notices.sh
+
+  setup:
+    runs-on: macos-latest # Apple Silicon
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unknown argument stops with usage
+        run: |
+          if ./setup.sh --bogus 2>err.txt; then echo "expected a non-zero exit"; exit 1; fi
+          grep -q '^Usage:' err.txt
+      - name: A failed download stops with a message
+        run: |
+          out=$(MAC_SETUP_REF=no-such-ref bash < setup.sh 2>&1) && { echo "expected a failure"; exit 1; }
+          echo "$out"
+          grep -F "Error: Could not download the app list" <<<"$out"
+      - name: First run with --dev, piped from the raw URL
+        timeout-minutes: 15
+        env:
+          # A commit SHA, not the branch: raw.githubusercontent.com caches branch URLs up to 5 minutes.
+          MAC_SETUP_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -o pipefail
+          # Runner-only: netbird-ui's postflight runs `open "Netbird UI.app"`, which waits on the
+          # Gatekeeper "downloaded from the Internet" dialog. A user clicks Open; here nobody can,
+          # so click it for them. On failure, keep a screenshot of what is on screen.
+          (
+            for _ in $(seq 300); do
+              osascript -e 'tell application "System Events" to tell process "CoreServicesUIAgent" to click button "Open" of window 1' >/dev/null 2>&1 && { echo "CI: clicked Open on the Gatekeeper dialog"; exit 0; }
+              sleep 2
+            done
+          ) &
+          clicker=$!
+          trap 'rc=$?; kill "$clicker" 2>/dev/null || true; [ "$rc" = 0 ] || screencapture -x screen.png || true' EXIT
+          curl -fsSL "https://raw.githubusercontent.com/filippolmt/mac-setup/$MAC_SETUP_REF/setup.sh" | bash -s -- --dev | tee run1.log
+      - name: Upload screenshot
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screen
+          path: screen.png
+      - name: End-of-run notices match this runner's FileVault state
+        run: |
+          rc=0
+          fdesetup isactive || rc=$?
+          echo "CI: fdesetup isactive exited $rc"
+          grep -F "NetBird is installed but not connected" run1.log
+          case $rc in
+            1) grep -F "FileVault is off" run1.log ;;
+            0 | 2) if grep -i "FileVault" run1.log; then echo "unexpected FileVault output"; exit 1; fi ;;
+            *) grep -F "Could not check FileVault" run1.log ;;
+          esac
+      - name: Base and developer lists are installed
+        run: |
+          brew bundle check --no-upgrade --verbose --file brewfiles/base.Brewfile
+          brew bundle check --no-upgrade --verbose --file brewfiles/dev.Brewfile
+      # Without an argument: covers the base-only path. That it installs no developer app
+      # is not asserted here, because the first run already installed them.
+      - name: Second run, from the clone
+        timeout-minutes: 15
+        env:
+          # A ref that does not exist: any download from the clone would fail the run.
+          MAC_SETUP_REF: no-such-ref
+        run: ./setup.sh
+      - name: Third run with --dev, from the clone
+        timeout-minutes: 15
+        env:
+          MAC_SETUP_REF: no-such-ref
+        run: ./setup.sh --dev
+      - name: Profile loads Homebrew exactly once
+        run: |
+          count=$(grep -c 'brew shellenv' ~/.zprofile || true)
+          echo "brew shellenv lines in ~/.zprofile: $count"
+          test "$count" = 1
+      - name: Homebrew installer skipped when brew is present
+        run: if grep -F "Installing Homebrew" run1.log; then exit 1; fi
