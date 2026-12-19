@@ -10,9 +10,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: shellcheck setup.sh tests/*.sh
-      - name: Stubbed tests (every tests/*.sh)
-        run: for t in tests/*.sh; do echo "== $t"; "$t"; done
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.x"
+      # The hooks in .pre-commit-config.yaml: the pinned shellcheck and every tests/*.sh, as before a commit.
+      - run: pip install pre-commit && pre-commit run --all-files --show-diff-on-failure
 
   setup:
     runs-on: macos-latest # Apple Silicon

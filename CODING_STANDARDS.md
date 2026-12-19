@@ -1,12 +1,11 @@
 # Coding standards
 
-Judgement calls for reviewing changes; shellcheck (`.shellcheckrc`, every check on) covers the mechanical rules.
+Judgement calls for reviewing changes; shellcheck (`.shellcheckrc`, every check on) covers the mechanical rules, and `CLAUDE.md` the bash 3.2 constraint.
 
 ## setup.sh
 
-- Runs under macOS `/bin/bash` 3.2: bash 4+ features stop it on a fresh Mac.
-- Re-runs install what is missing, upgrade what is listed and never remove anything: no `brew bundle cleanup`, no uninstall.
-- Writes to the user's shell startup files go through `append_once`, in `${ZDOTDIR:-$HOME}`, and only when the line is missing. Those files may belong to the user's dotfiles (chezmoi): a line that is already there, in any form, is left alone.
+- Re-runs add nothing twice and remove nothing: they install what is missing and upgrade what is listed, with no `brew bundle cleanup` and no uninstall.
+- Writes to the user's shell startup files go through `append_once`, in `${ZDOTDIR:-$HOME}`, and only when no line matches the check pattern. Those files may belong to the user's dotfiles (chezmoi), so the pattern should match the forms a user would write: for Atuin any line containing `atuin init zsh`.
 - Every write that a re-run could repeat gets a re-run assertion in `tests/`.
 - Errors stop with `die` and a message that says what to do next.
 
