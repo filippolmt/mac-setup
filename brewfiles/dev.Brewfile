@@ -48,6 +48,7 @@ brew "zsh"
 brew "starship"
 brew "zsh-autosuggestions"
 brew "zsh-syntax-highlighting"
+brew "zsh-completions"
 brew "fzf-tab"
 brew "chezmoi"
 # setup.sh --dev also appends the line that loads Atuin to .zshrc.

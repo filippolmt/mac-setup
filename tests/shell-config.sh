@@ -11,7 +11,14 @@ repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 stubs="$(mktemp -d)"
 trap 'rm -rf "$stubs"' EXIT
 for cmd in brew sudo fdesetup; do printf '#!/bin/sh\nexit 0\n' >"${stubs}/${cmd}"; done
-printf '#!/bin/sh\necho true\n' >"${stubs}/curl"
+# The Oh My Zsh URL serves an installer that creates $ZSH and logs one line per run; any other URL a no-op.
+cat >"${stubs}/curl" <<'STUB'
+#!/bin/sh
+case "$*" in
+  *ohmyzsh*) echo 'mkdir "$ZSH" && echo "keep=$KEEP_ZSHRC chsh=$CHSH runzsh=$RUNZSH" >>"$HOME/omz-runs"' ;;
+  *) echo true ;;
+esac
+STUB
 printf '#!/bin/sh\necho arm64\n' >"${stubs}/uname"
 chmod +x "${stubs}"/*
 
@@ -21,9 +28,9 @@ fail() {
   [[ -z "${2:-}" ]] || cat "$2" >&2
   exit 1
 }
-# ZDOTDIR is cleared unless the case sets zdot, so a developer's own one is never written.
+# ZDOTDIR is cleared unless the case sets zdot, so a developer's own one is never written; ZSH too.
 run() {
-  ZDOTDIR="${zdot:-}" HOME="${stubs}" PATH="${stubs}:${PATH}" "${repo}/setup.sh" "$@" >"${stubs}/out" 2>&1 ||
+  ZSH="" ZDOTDIR="${zdot:-}" HOME="${stubs}" PATH="${stubs}:${PATH}" "${repo}/setup.sh" "$@" >"${stubs}/out" 2>&1 ||
     fail "setup.sh $* failed:" "${stubs}/out"
 }
 
@@ -33,8 +40,11 @@ printf 'alias ll="ls -l"' >"${stubs}/.zshrc"
 
 run
 if grep -q atuin "${stubs}/.zshrc"; then fail "base run wrote the Atuin line" "${stubs}/.zshrc"; fi
+[[ ! -e "${stubs}/omz-runs" ]] || fail "base run installed Oh My Zsh"
 run --dev
 run --dev
+runs="$(cat "${stubs}/omz-runs" || true)"
+[[ "${runs}" == "keep=yes chsh=no runzsh=no" ]] || fail "Oh My Zsh installer not run exactly once, unattended, keeping .zshrc:" "${stubs}/omz-runs"
 
 n="$(grep -c 'brew shellenv' "${stubs}/.zprofile" || true)"
 [[ "${n}" == 1 ]] || fail "brew shellenv written ${n} times in .zprofile:" "${stubs}/.zprofile"

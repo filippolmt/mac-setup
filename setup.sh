@@ -1,6 +1,7 @@
 #!/bin/bash
 # Installs the base app list with Homebrew; --dev adds the developer list.
 # Also makes zsh load Homebrew (.zprofile) and, with --dev, Atuin (.zshrc), in $ZDOTDIR or ~.
+# With --dev it also installs Oh My Zsh when its folder is missing, keeping an existing .zshrc.
 # Re-runs install what is missing, upgrade what is listed and never remove anything.
 #
 # Run from a clone (./setup.sh) to use the lists next to the script, or piped:
@@ -108,9 +109,21 @@ main() {
       die "Some apps failed to install (see the brew output above). Fix the cause and run this script again."
   done
 
-  # Atuin replaces the shell history search only once zsh loads it.
-  # The command -v guard keeps new shells quiet if atuin is later uninstalled.
   if ${dev}; then
+    # Oh My Zsh, before the Atuin line: with no .zshrc yet, the installer writes its template one.
+    # An existing .zshrc (chezmoi) is kept; the installer stops with an error if the folder exists.
+    local omz_dir="${ZSH:-${HOME}/.oh-my-zsh}"
+    if [[ ! -d "${omz_dir}" ]]; then
+      echo "Installing Oh My Zsh in ${omz_dir}"
+      local omz_installer
+      omz_installer="$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" ||
+        die "Could not download the Oh My Zsh installer. Check the internet connection and run this script again."
+      ZSH="${omz_dir}" KEEP_ZSHRC=yes RUNZSH=no CHSH=no sh -c "${omz_installer}" ||
+        die "The Oh My Zsh installer failed (see its output above). Fix the cause and run this script again."
+    fi
+
+    # Atuin replaces the shell history search only once zsh loads it.
+    # The command -v guard keeps new shells quiet if atuin is later uninstalled.
     append_once "${zdotdir}/.zshrc" 'atuin init zsh' "command -v atuin >/dev/null && eval \"\$(atuin init zsh)\""
   fi
 
