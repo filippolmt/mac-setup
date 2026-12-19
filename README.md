@@ -60,8 +60,9 @@ Developer list (`--dev`, on top of the base list):
 - Meslo LG Nerd Font
 - Command-line tools: gh, lazygit, lazydocker, docker-compose, pre-commit, node, tmux, wget, rsync, bind (dig), doggo, telnet, wireguard-tools, fd, fzf, bat, eza, zoxide, procs, dust, duf, btop, navi, fastfetch, mole
 - Shell: zsh, starship, zsh-autosuggestions, zsh-syntax-highlighting, zsh-completions, fzf-tab, chezmoi, atuin. Only the programs, except for Atuin: the script appends the line that loads it to `.zshrc`, in `$ZDOTDIR` if set, otherwise `~`. The line is added only if `.zshrc` has no `atuin init zsh` yet: if your dotfiles manage `.zshrc` (chezmoi), put the line there and the script leaves the file alone.
-- Group write is removed from `/opt/homebrew/share` and `/opt/homebrew/share/zsh`, as the zsh-completions caveat says, so zsh does not reject the completion folders as insecure.
-- Oh My Zsh (not in Homebrew: the script runs its official installer), in `$ZSH` if set, otherwise in the installer's default folder (`$ZDOTDIR/ohmyzsh` when `ZDOTDIR` is set, else `~/.oh-my-zsh`), only if that folder does not exist yet. The installer keeps an existing `.zshrc` and does not change the login shell; with no `.zshrc`, it writes its own template. A folder without `oh-my-zsh.sh` is left alone with a warning.
+- Oh My Zsh (not in Homebrew: the script runs its official installer), in `$ZSH` if set, otherwise in the installer's default folder (`$ZDOTDIR/ohmyzsh` when `ZDOTDIR` is set, else `~/.oh-my-zsh`), only if that folder does not exist yet. If you set `ZDOTDIR` and your `.zshrc` expects `~/.oh-my-zsh`, export `ZSH` before running the script, or Oh My Zsh lands where your `.zshrc` does not look. The installer keeps an existing `.zshrc` and does not change the login shell; with no `.zshrc`, it writes its own template. A folder without `oh-my-zsh.sh` is left alone with a warning.
+
+With `--dev` the script also removes group write from `/opt/homebrew/share` and `/opt/homebrew/share/zsh`, as the zsh-completions caveat says: otherwise zsh and Oh My Zsh reject the completion folders as insecure.
 
 Claude Code comes from the `claude-code@latest` cask, which conflicts with the stable `claude-code` cask. If the stable one is already installed, remove it first with `brew uninstall --cask claude-code`: your settings in `~/.claude` stay.
 
@@ -72,5 +73,5 @@ Docker Desktop needs a paid Docker subscription for commercial use in companies 
 - The lists are `brewfiles/base.Brewfile` and `brewfiles/dev.Brewfile`.
 - From a clone, `./setup.sh` (or `./setup.sh --dev`) uses the lists next to it and downloads nothing.
 - Piped, the script downloads the lists from `MAC_SETUP_REF` (branch, tag or commit; default `main`). To test a branch: `curl -fsSL https://raw.githubusercontent.com/filippolmt/mac-setup/<branch>/setup.sh | MAC_SETUP_REF=<branch> bash`.
-- Checks: `pre-commit run --all-files` runs shellcheck and every `tests/*.sh`. The tests stub Homebrew, so they run only where it is not installed (Linux, CI): on a Mac with Homebrew the hook skips them. CI runs the same hooks and the real setup on a macOS runner; `pre-commit install` runs them before each commit. Renovate keeps the GitHub Actions and the pre-commit hook versions up to date.
+- Checks: `pre-commit run --all-files` runs shellcheck and every `tests/*.sh`. The tests stub Homebrew and point its prefix at a temp folder, so they run on a Mac with Homebrew too. CI runs the same hooks and the real setup on a macOS runner; `pre-commit install` runs them before each commit. Renovate keeps the GitHub Actions and the pre-commit hook versions up to date.
 - Conventions for changes and reviews: `CODING_STANDARDS.md`.

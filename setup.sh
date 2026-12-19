@@ -39,6 +39,47 @@ append_once() {
   printf '%s\n' "$3" >>"$1"
 }
 
+# Downloads the installer of $1 from $2 and runs the command in the other arguments with
+# the installer's text as its last argument, as in `bash -c "<text>"`.
+run_installer() {
+  local name="$1" url="$2" installer
+  shift 2
+  installer="$(curl -fsSL "${url}")" ||
+    die "Could not download the ${name} installer. Check the internet connection and run this script again."
+  "$@" "${installer}" ||
+    die "The ${name} installer failed (see its output above). Fix the cause and run this script again."
+}
+
+# Removes group and other write from Homebrew's zsh folders ($1 is the prefix), as the zsh-completions
+# caveat says: compinit, and Oh My Zsh on startup, reject group-writable completion folders as insecure.
+# A failure only warns: the apps are installed, zsh just keeps warning.
+secure_zsh_completions() {
+  [[ -d "$1/share/zsh" ]] || return 0
+  chmod go-w "$1/share" && chmod -R go-w "$1/share/zsh" && return
+  echo "Warning: could not remove group write from $1/share; zsh may call its completion folders insecure."
+  echo "Run: chmod go-w '$1/share' && chmod -R go-w '$1/share/zsh'"
+}
+
+# Installs Oh My Zsh in the installer's default folder ($ZSH, else $ZDOTDIR/ohmyzsh when ZDOTDIR
+# is set and is not ~, else ~/.oh-my-zsh), only when nothing is there yet: the installer stops with
+# an error on an existing folder. KEEP_ZSHRC keeps an existing .zshrc (chezmoi); with none, the
+# installer writes its template. Something there without oh-my-zsh.sh is left alone with a warning.
+install_oh_my_zsh() {
+  local omz_dir="${HOME}/.oh-my-zsh"
+  [[ -z "${ZDOTDIR:-}" || "${ZDOTDIR}" == "${HOME}" ]] || omz_dir="${ZDOTDIR}/ohmyzsh"
+  omz_dir="${ZSH:-${omz_dir}}"
+  if [[ -f "${omz_dir}/oh-my-zsh.sh" ]]; then
+    return
+  elif [[ -e "${omz_dir}" ]]; then
+    echo "Warning: ${omz_dir} exists but has no oh-my-zsh.sh, so zsh cannot load Oh My Zsh."
+    echo "Move it away and run this script again to reinstall Oh My Zsh."
+    return
+  fi
+  echo "Installing Oh My Zsh in ${omz_dir}"
+  run_installer "Oh My Zsh" https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh \
+    env ZSH="${omz_dir}" KEEP_ZSHRC=yes RUNZSH=no CHSH=no sh -c
+}
+
 # Everything runs from main, called on the last line: piped, bash has then read the whole
 # script before any command can consume the rest of stdin.
 main() {
@@ -82,16 +123,14 @@ main() {
   keepalive_pid=$!
   disown  # piped, bash would print "Terminated" when the trap kills it
 
-  local brew_prefix=/opt/homebrew # shortcut: Apple Silicon only (/opt/homebrew), add /usr/local if Intel Macs are ever supported
+  # shortcut: Apple Silicon only (/opt/homebrew), add /usr/local if Intel Macs are ever supported.
+  # MAC_SETUP_TEST_BREW_PREFIX is for tests/ only: it keeps them away from a real Homebrew.
+  local brew_prefix="${MAC_SETUP_TEST_BREW_PREFIX:-/opt/homebrew}"
   if [[ ! -x "${brew_prefix}/bin/brew" ]]; then
     echo "Installing Homebrew (and the Xcode Command Line Tools if missing): this can take several minutes."
-    local installer
-    installer="$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" ||
-      die "Could not download the Homebrew installer. Check the internet connection and run this script again."
     # Non-interactive: the installer never prompts (with a piped stdin it would switch to this mode anyway)
     # and relies on the sudo credential cached above.
-    NONINTERACTIVE=1 /bin/bash -c "${installer}" ||
-      die "The Homebrew installer failed (see its output above). Fix the cause and run this script again."
+    run_installer Homebrew https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh env NONINTERACTIVE=1 /bin/bash -c
   fi
   local shellenv
   # Not fatal: the stub tests have no brew at this path, and a real failure stops at brew bundle below.
@@ -110,30 +149,10 @@ main() {
   done
 
   if ${dev}; then
-    # zsh-completions caveat: compinit (and Oh My Zsh) reject group-writable completion folders
-    # as insecure. After brew bundle, which can leave share/ group-writable; chmod is idempotent.
-    if [[ -d "${brew_prefix}/share/zsh" ]]; then
-      chmod go-w "${brew_prefix}/share" && chmod -R go-w "${brew_prefix}/share/zsh" ||
-        echo "Warning: could not remove group write from ${brew_prefix}/share; zsh may call its completion folders insecure."
-    fi
-
-    # Oh My Zsh, before the Atuin line: with no .zshrc yet, the installer writes its template one.
-    # An existing .zshrc (chezmoi) is kept; the installer stops with an error if the folder exists.
-    # Same default folder as the installer: $ZDOTDIR/ohmyzsh when ZDOTDIR is set and is not ~.
-    local omz_dir="${HOME}/.oh-my-zsh"
-    [[ -z "${ZDOTDIR:-}" || "${ZDOTDIR}" == "${HOME}" ]] || omz_dir="${ZDOTDIR}/ohmyzsh"
-    omz_dir="${ZSH:-${omz_dir}}"
-    if [[ -d "${omz_dir}" && ! -f "${omz_dir}/oh-my-zsh.sh" ]]; then
-      echo "Warning: ${omz_dir} exists but has no oh-my-zsh.sh, so zsh cannot load Oh My Zsh."
-      echo "Move that folder away and run this script again to reinstall it."
-    elif [[ ! -d "${omz_dir}" ]]; then
-      echo "Installing Oh My Zsh in ${omz_dir}"
-      local omz_installer
-      omz_installer="$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" ||
-        die "Could not download the Oh My Zsh installer. Check the internet connection and run this script again."
-      ZSH="${omz_dir}" KEEP_ZSHRC=yes RUNZSH=no CHSH=no sh -c "${omz_installer}" ||
-        die "The Oh My Zsh installer failed (see its output above). Fix the cause and run this script again."
-    fi
+    # After brew bundle, which can leave share/ group-writable.
+    secure_zsh_completions "${brew_prefix}"
+    # Before the Atuin line: with no .zshrc yet, the installer writes its template first.
+    install_oh_my_zsh
 
     # Atuin replaces the shell history search only once zsh loads it.
     # The command -v guard keeps new shells quiet if atuin is later uninstalled.

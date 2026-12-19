@@ -94,5 +94,15 @@ jobs:
           count=$(grep -c 'atuin init zsh' ~/.zshrc || true)
           echo "atuin init lines in ~/.zshrc: $count"
           test "$count" = 1
+      - name: Oh My Zsh installed once, completion loaded, no insecure folders
+        run: |
+          test -f ~/.oh-my-zsh/oh-my-zsh.sh
+          count=$(grep -c 'Installing Oh My Zsh' run1.log || true)
+          test "$count" = 1
+          comps=$(zsh -i -c 'echo ${#_comps}' 2>/dev/null | tail -1)
+          echo "completion functions: $comps"
+          test "$comps" -gt 0
+          # compaudit prints the insecure folders and exits non-zero when it finds any.
+          zsh -i -c compaudit
       - name: Homebrew installer skipped when brew is present
         run: if grep -F "Installing Homebrew" run1.log; then exit 1; fi

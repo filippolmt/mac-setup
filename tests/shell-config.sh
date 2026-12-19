@@ -1,11 +1,8 @@
 #!/bin/bash
-# Checks what setup.sh writes to ~/.zprofile and ~/.zshrc, with brew, sudo and fdesetup stubbed on PATH.
+# Checks what setup.sh changes in the shell setup: the lines in ~/.zprofile and ~/.zshrc, the
+# Oh My Zsh install and the permissions of Homebrew's zsh folders. brew, sudo, fdesetup and curl are
+# stubbed on PATH and Homebrew's prefix is a temp folder, so it runs on any machine.
 set -euo pipefail
-
-if [[ -e /opt/homebrew/bin/brew ]]; then
-  echo "tests/shell-config.sh is meant for Linux/CI: /opt/homebrew/bin/brew exists, so setup.sh would run the real Homebrew." >&2
-  exit 1
-fi
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 stubs="$(mktemp -d)"
@@ -28,6 +25,9 @@ esac
 STUB
 printf '#!/bin/sh\necho arm64\n' >"${stubs}/uname"
 chmod +x "${stubs}"/*
+prefix="${stubs}/homebrew"
+mkdir -p "${prefix}/share/zsh/site-functions"
+chmod -R g+w,o+w "${prefix}/share"
 
 # Prints the message and, if given, the file that shows what went wrong.
 fail() {
@@ -37,12 +37,12 @@ fail() {
 }
 # ZDOTDIR is cleared unless the case sets zdot, so a developer's own one is never written; ZSH too.
 run() {
-  ZSH="" ZDOTDIR="${zdot:-}" HOME="${stubs}" PATH="${stubs}:${PATH}" "${repo}/setup.sh" "$@" >"${stubs}/out" 2>&1 ||
+  MAC_SETUP_TEST_BREW_PREFIX="${prefix}" ZSH="" ZDOTDIR="${zdot:-}" HOME="${stubs}" PATH="${stubs}:${PATH}" "${repo}/setup.sh" "$@" >"${stubs}/out" 2>&1 ||
     fail "setup.sh $* failed:" "${stubs}/out"
 }
 
 # The installer's own `shellenv zsh` line counts as present; ~/.zshrc ends without a newline.
-printf '%s\n' "eval \"\$(/opt/homebrew/bin/brew shellenv zsh)\"" >"${stubs}/.zprofile"
+printf '%s\n' "eval \"\$(${prefix}/bin/brew shellenv zsh)\"" >"${stubs}/.zprofile"
 printf 'alias ll="ls -l"' >"${stubs}/.zshrc"
 
 run
@@ -59,6 +59,10 @@ n="$(grep -c 'atuin init zsh' "${stubs}/.zshrc" || true)"
 [[ "${n}" == 1 ]] || fail "Atuin line written ${n} times in .zshrc:" "${stubs}/.zshrc"
 grep -qx 'alias ll="ls -l"' "${stubs}/.zshrc" || fail "the last line of .zshrc was joined:" "${stubs}/.zshrc"
 
+# --dev removes group and other write from share and everything in share/zsh.
+writable="$(find "${prefix}/share" -maxdepth 0 \( -perm -g=w -o -perm -o=w \); find "${prefix}/share/zsh" \( -perm -g=w -o -perm -o=w \))"
+[[ -z "${writable}" ]] || fail "still group or other writable: ${writable}"
+
 # A .zshrc from the dotfiles that already loads Atuin is left byte for byte as it was.
 printf '%s\n' "eval \"\$(atuin init zsh)\"" >"${stubs}/dotfiles.zshrc"
 cp "${stubs}/dotfiles.zshrc" "${stubs}/.zshrc"
@@ -66,11 +70,16 @@ run --dev
 cmp -s "${stubs}/.zshrc" "${stubs}/dotfiles.zshrc" || fail "setup.sh changed a .zshrc that already loads Atuin:" "${stubs}/.zshrc"
 
 # A folder without oh-my-zsh.sh is left alone, with a warning.
+# So is a file in its place.
 mv "${stubs}/.oh-my-zsh" "${stubs}/omz.ok"
 mkdir "${stubs}/.oh-my-zsh"
 run --dev
 grep -q 'has no oh-my-zsh.sh' "${stubs}/out" || fail "no warning for a folder without oh-my-zsh.sh:" "${stubs}/out"
 rmdir "${stubs}/.oh-my-zsh"
+touch "${stubs}/.oh-my-zsh"
+run --dev
+grep -q 'has no oh-my-zsh.sh' "${stubs}/out" || fail "no warning for a file in place of Oh My Zsh:" "${stubs}/out"
+rm "${stubs}/.oh-my-zsh"
 mv "${stubs}/omz.ok" "${stubs}/.oh-my-zsh"
 
 # With ZDOTDIR set and no .zshrc there, zsh reads its files from there: Oh My Zsh goes in
