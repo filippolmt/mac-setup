@@ -19,9 +19,18 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - name: First run
-        timeout-minutes: 15
+      - name: A failed download stops with a message
         run: |
+          out=$(MAC_SETUP_REF=no-such-ref bash < setup.sh 2>&1) && { echo "expected a failure"; exit 1; }
+          echo "$out"
+          grep -F "Error: Could not download the app list" <<<"$out"
+      - name: First run, piped from the raw URL
+        timeout-minutes: 15
+        env:
+          # A commit SHA, not the branch: raw.githubusercontent.com caches branch URLs up to 5 minutes.
+          MAC_SETUP_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -o pipefail
           # Runner-only: netbird-ui's postflight runs `open "Netbird UI.app"`, which waits on the
           # Gatekeeper "downloaded from the Internet" dialog. A user clicks Open; here nobody can,
           # so click it for them. On failure, keep a screenshot of what is on screen.
@@ -33,8 +42,7 @@ jobs:
           ) &
           clicker=$!
           trap 'rc=$?; kill "$clicker" 2>/dev/null || true; [ "$rc" = 0 ] || screencapture -x screen.png || true' EXIT
-          set -o pipefail
-          ./setup.sh | tee run1.log
+          curl -fsSL "https://raw.githubusercontent.com/filippolmt/mac-setup/$MAC_SETUP_REF/setup.sh" | bash | tee run1.log
       - name: Upload screenshot
         if: failure()
         uses: actions/upload-artifact@v4
@@ -54,8 +62,11 @@ jobs:
           esac
       - name: Base list is installed
         run: brew bundle check --no-upgrade --verbose --file brewfiles/base.Brewfile
-      - name: Second run
+      - name: Second run, from the clone
         timeout-minutes: 15
+        env:
+          # A ref that does not exist: any download from the clone would fail the run.
+          MAC_SETUP_REF: no-such-ref
         run: ./setup.sh
       - name: Profile loads Homebrew exactly once
         run: |
