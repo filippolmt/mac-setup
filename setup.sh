@@ -89,6 +89,11 @@ main() {
       die "Some apps failed to install (see the brew output above). Fix the cause and run this script again."
   done
 
+  # Atuin replaces the shell history search only once zsh loads it.
+  if [[ " ${lists[*]} " == *" dev "* ]] && ! grep -qs 'atuin init zsh' ~/.zshrc; then
+    printf '%s\n' "eval \"\$(atuin init zsh)\"" >>~/.zshrc
+  fi
+
   echo "Done: every app is installed (lists: ${lists[*]})."
 
   # Read-only check: never change FileVault. isactive exits 0 = on, 1 = off, 2 = on but busy, other = error.
