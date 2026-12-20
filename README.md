@@ -56,7 +56,7 @@ Developer list (`--dev`, on top of the base list):
 - VSCodium
 - Docker Desktop. Open it once after setup: it creates `~/.docker/bin` (the `docker` command) and the shell completions on first launch.
 - Claude Code
-- proximo and toolbox
+- proximo and toolbox. If you installed the toolbox bridge (`toolbox bridge install`), every `--dev` run installs it again, so its daemon restarts on the toolbox just installed or upgraded; its token is kept. The script never installs the bridge for you. If that fails, it prints a warning and goes on. After a `brew upgrade` outside the script, the next `toolbox shell` restarts the daemon itself.
 - Meslo LG Nerd Font
 - Command-line tools: gh, lazygit, lazydocker, docker-compose, pre-commit, node, tmux, wget, rsync, bind (dig), doggo, telnet, wireguard-tools, fd, bat, eza, procs, dust, duf, btop, navi, fastfetch, mole
 - Shell: zsh, fzf, zoxide, starship, zsh-autosuggestions, zsh-syntax-highlighting, zsh-completions, fzf-tab, chezmoi, atuin. How they get loaded depends on your `.zshrc` (in `$ZDOTDIR` if set, otherwise `~`): see [The shell setup](#the-shell-setup).
