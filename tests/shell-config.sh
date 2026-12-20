@@ -1,7 +1,7 @@
 #!/bin/bash
 # Checks what setup.sh changes in the shell setup: the lines in ~/.zprofile and ~/.zshrc, the
-# Oh My Zsh install and the permissions of Homebrew's zsh folders. brew, sudo, fdesetup and curl are
-# stubbed on PATH and Homebrew's prefix is a temp folder, so it runs on any machine.
+# Oh My Zsh install and the permissions of Homebrew's zsh folders. brew, sudo, fdesetup, curl, uname
+# and chmod are stubbed on PATH and Homebrew's prefix is a temp folder, so it runs on any machine.
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -9,11 +9,13 @@ stubs="$(mktemp -d)"
 trap 'rm -rf "$stubs"' EXIT
 for cmd in brew sudo fdesetup; do printf '#!/bin/sh\nexit 0\n' >"${stubs}/${cmd}"; done
 # The Oh My Zsh URL serves a fake installer: like the real one it creates $ZSH and, only when
-# .zshrc is missing, writes a template; it logs one line per run. Any other URL serves a no-op.
+# .zshrc is missing, writes a template; it logs one line per run. FAKE_OMZ_DOWNLOAD_FAILS makes
+# that download fail. Any other URL serves a no-op.
 cat >"${stubs}/curl" <<'STUB'
 #!/bin/sh
 case "$*" in
-  *ohmyzsh*) cat <<'INSTALLER'
+  *ohmyzsh*) [ -z "$FAKE_OMZ_DOWNLOAD_FAILS" ] || exit 22
+  cat <<'INSTALLER'
 mkdir "$ZSH" && touch "$ZSH/oh-my-zsh.sh"
 rc="${ZDOTDIR:-$HOME}/.zshrc"
 [ -e "$rc" ] || echo '# omz template' >"$rc"
@@ -24,9 +26,15 @@ INSTALLER
 esac
 STUB
 printf '#!/bin/sh\necho arm64\n' >"${stubs}/uname"
+# chmod is real unless FAKE_CHMOD_FAILS is set.
+cat >"${stubs}/chmod" <<'STUB'
+#!/bin/sh
+[ -z "$FAKE_CHMOD_FAILS" ] || exit 1
+exec /bin/chmod "$@"
+STUB
 chmod +x "${stubs}"/*
 prefix="${stubs}/homebrew"
-mkdir -p "${prefix}/share/zsh/site-functions"
+mkdir -p "${prefix}/share/zsh/site-functions" "${prefix}/share/zsh-completions"
 chmod -R g+w,o+w "${prefix}/share"
 
 # Prints the message and, if given, the file that shows what went wrong.
@@ -59,9 +67,14 @@ n="$(grep -c 'atuin init zsh' "${stubs}/.zshrc" || true)"
 [[ "${n}" == 1 ]] || fail "Atuin line written ${n} times in .zshrc:" "${stubs}/.zshrc"
 grep -qx 'alias ll="ls -l"' "${stubs}/.zshrc" || fail "the last line of .zshrc was joined:" "${stubs}/.zshrc"
 
-# --dev removes group and other write from share and everything in share/zsh.
-writable="$(find "${prefix}/share" -maxdepth 0 \( -perm -g=w -o -perm -o=w \); find "${prefix}/share/zsh" \( -perm -g=w -o -perm -o=w \))"
+# --dev removes group and other write from share and everything in share/zsh and share/zsh-completions.
+writable="$(find "${prefix}/share" \( -perm -g=w -o -perm -o=w \))"
 [[ -z "${writable}" ]] || fail "still group or other writable: ${writable}"
+
+# When chmod fails, the run warns and goes on.
+FAKE_CHMOD_FAILS=1 run --dev
+grep -q 'Warning: could not remove group and other write' "${stubs}/out" || fail "no warning when chmod fails:" "${stubs}/out"
+grep -q '^Done:' "${stubs}/out" || fail "the run stopped when chmod failed:" "${stubs}/out"
 
 # A .zshrc from the dotfiles that already loads Atuin is left byte for byte as it was.
 printf '%s\n' "eval \"\$(atuin init zsh)\"" >"${stubs}/dotfiles.zshrc"
@@ -77,6 +90,18 @@ grep -q 'has no oh-my-zsh.sh' "${stubs}/out" || fail "no warning for a folder wi
 n="$(grep -c . "${stubs}/omz-runs" || true)"
 [[ "${n}" == 1 ]] || fail "the installer ran on an existing folder:" "${stubs}/omz-runs"
 rmdir "${stubs}/.oh-my-zsh"
+# So is a broken symlink.
+ln -s "${stubs}/nowhere" "${stubs}/.oh-my-zsh"
+run --dev
+grep -q 'has no oh-my-zsh.sh' "${stubs}/out" || fail "no warning for a broken symlink:" "${stubs}/out"
+rm "${stubs}/.oh-my-zsh"
+
+# A failed Oh My Zsh download warns; the run goes on and still writes the Atuin line.
+printf 'alias ll="ls -l"\n' >"${stubs}/.zshrc"
+FAKE_OMZ_DOWNLOAD_FAILS=1 run --dev
+grep -q 'Warning: Could not download the Oh My Zsh installer' "${stubs}/out" || fail "no warning when the Oh My Zsh download fails:" "${stubs}/out"
+grep -q '^Done:' "${stubs}/out" || fail "the run stopped when the Oh My Zsh download failed:" "${stubs}/out"
+grep -q 'atuin init zsh' "${stubs}/.zshrc" || fail "no Atuin line after a failed Oh My Zsh download:" "${stubs}/.zshrc"
 mv "${stubs}/omz.ok" "${stubs}/.oh-my-zsh"
 
 # With ZDOTDIR set and no .zshrc there, zsh reads its files from there: Oh My Zsh goes in

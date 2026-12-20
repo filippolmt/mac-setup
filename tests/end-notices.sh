@@ -1,6 +1,7 @@
 #!/bin/bash
-# Checks the end-of-run notices for every `fdesetup isactive` result by running setup.sh
-# with brew, sudo and fdesetup stubbed on PATH. CI covers only the runner's real FileVault state.
+# Checks the end-of-run notices for every `fdesetup isactive` result by running setup.sh with
+# brew, sudo, fdesetup, curl and uname stubbed on PATH and Homebrew's prefix in a temp folder.
+# CI covers only the runner's real FileVault state.
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -21,7 +22,7 @@ fail() { printf 'FAIL (fdesetup exit %s): %s\n' "$1" "$2" >&2; exit 1; }
 for rc in 0 1 2 12; do
   out="${stubs}/out-${rc}"
   # The prefix keeps setup.sh away from a real Homebrew: it calls brew there by absolute path.
-  FAKE_FDESETUP_RC=${rc} MAC_SETUP_TEST_BREW_PREFIX="${stubs}/homebrew" ZDOTDIR="" HOME="${stubs}" PATH="${stubs}:${PATH}" "${repo}/setup.sh" >"${out}" 2>&1 || { cat "${out}" >&2; fail "${rc}" "setup failed (output above)"; }
+  FAKE_FDESETUP_RC=${rc} MAC_SETUP_TEST_BREW_PREFIX="${stubs}/homebrew" ZSH="" ZDOTDIR="" HOME="${stubs}" PATH="${stubs}:${PATH}" "${repo}/setup.sh" >"${out}" 2>&1 || { cat "${out}" >&2; fail "${rc}" "setup failed (output above)"; }
   grep -qF "NetBird is installed but not connected" "${out}" || fail "${rc}" "no NetBird reminder"
   case ${rc} in
     1) grep -qF "FileVault is off" "${out}" || fail "${rc}" "no FileVault warning"

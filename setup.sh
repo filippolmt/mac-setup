@@ -39,25 +39,34 @@ append_once() {
   printf '%s\n' "$3" >>"$1"
 }
 
-# Downloads the installer of $1 from $2 and runs the command in the other arguments with
-# the installer's text as its last argument, as in `bash -c "<text>"`.
+# Usage: run_installer fatal|warn NAME URL COMMAND...
+# Downloads the installer NAME from URL and runs COMMAND with the installer's text appended as
+# its last argument, as in `bash -c "<text>"`. On failure, fatal stops the script with die and
+# warn prints a Warning: and returns, for an installer the apps do not depend on.
 run_installer() {
-  local name="$1" url="$2" installer
-  shift 2
-  installer="$(curl -fsSL "${url}")" ||
-    die "Could not download the ${name} installer. Check the internet connection and run this script again."
-  "$@" "${installer}" ||
-    die "The ${name} installer failed (see its output above). Fix the cause and run this script again."
+  local on_failure="$1" name="$2" url="$3" installer message=""
+  shift 3
+  if ! installer="$(curl -fsSL "${url}")"; then
+    message="Could not download the ${name} installer. Check the internet connection and run this script again."
+  elif ! "$@" "${installer}"; then
+    message="The ${name} installer failed (see its output above). Fix the cause and run this script again."
+  fi
+  [[ -n "${message}" ]] || return 0
+  [[ "${on_failure}" == warn ]] || die "${message}"
+  echo "Warning: ${message}"
 }
 
-# Removes group and other write from Homebrew's zsh folders ($1 is the prefix), as the zsh-completions
-# caveat says: compinit, and Oh My Zsh on startup, reject group-writable completion folders as insecure.
+# Removes group and other write from Homebrew's zsh folders ($1 is the prefix): share, and
+# share/zsh as the zsh-completions caveat says, plus share/zsh-completions, which a .zshrc adds to
+# fpath too. compinit, and Oh My Zsh on startup, reject writable completion folders as insecure.
 # A failure only warns: the apps are installed, zsh just keeps warning.
 secure_zsh_completions() {
   [[ -d "$1/share/zsh" ]] || return 0
-  chmod go-w "$1/share" && chmod -R go-w "$1/share/zsh" && return
-  echo "Warning: could not remove group write from $1/share; zsh may call its completion folders insecure."
-  echo "Run: chmod go-w '$1/share' && chmod -R go-w '$1/share/zsh'"
+  local folders=("$1/share/zsh")
+  [[ ! -d "$1/share/zsh-completions" ]] || folders+=("$1/share/zsh-completions")
+  chmod go-w "$1/share" && chmod -R go-w "${folders[@]}" && return
+  echo "Warning: could not remove group and other write from $1/share and ${folders[*]};"
+  echo "zsh may call its completion folders insecure. Fix their permissions and run this script again."
 }
 
 # Installs Oh My Zsh in the installer's default folder ($ZSH, else $ZDOTDIR/ohmyzsh when ZDOTDIR
@@ -69,14 +78,15 @@ install_oh_my_zsh() {
   local omz_dir="${HOME}/.oh-my-zsh"
   [[ -z "${ZDOTDIR:-}" || "${ZDOTDIR}" == "${HOME}" ]] || omz_dir="${ZDOTDIR}/ohmyzsh"
   omz_dir="${ZSH:-${omz_dir}}"
-  if [[ -e "${omz_dir}" ]]; then
+  # -L too: a broken symlink fails -e but is still in the installer's way.
+  if [[ -e "${omz_dir}" || -L "${omz_dir}" ]]; then
     [[ -f "${omz_dir}/oh-my-zsh.sh" ]] && return
     echo "Warning: ${omz_dir} exists but has no oh-my-zsh.sh, so zsh cannot load Oh My Zsh."
     echo "Move it away and run this script again to reinstall Oh My Zsh."
     return
   fi
   echo "Installing Oh My Zsh in ${omz_dir}"
-  run_installer "Oh My Zsh" https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh \
+  run_installer warn "Oh My Zsh" https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh \
     env ZSH="${omz_dir}" KEEP_ZSHRC=yes RUNZSH=no CHSH=no sh -c
 }
 
@@ -130,7 +140,7 @@ main() {
     echo "Installing Homebrew (and the Xcode Command Line Tools if missing): this can take several minutes."
     # Non-interactive: the installer never prompts (with a piped stdin it would switch to this mode anyway)
     # and relies on the sudo credential cached above.
-    run_installer Homebrew https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh env NONINTERACTIVE=1 /bin/bash -c
+    run_installer fatal Homebrew https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh env NONINTERACTIVE=1 /bin/bash -c
   fi
   local shellenv
   # Not fatal: the stub tests have no brew at this path, and a real failure stops at brew bundle below.
