@@ -17,6 +17,7 @@ cask "font-meslo-lg-nerd-font"
 
 # Command-line tools
 brew "gh"
+brew "glab"
 brew "lazygit"
 brew "lazydocker"
 brew "docker-compose"
