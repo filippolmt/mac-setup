@@ -83,7 +83,9 @@ jobs:
         timeout-minutes: 15
         env:
           MAC_SETUP_REF: no-such-ref
-        run: ./setup.sh --dev
+        run: |
+          set -o pipefail
+          ./setup.sh --dev | tee run3.log
       - name: Profile loads Homebrew exactly once
         run: |
           count=$(grep -c 'brew shellenv' ~/.zprofile || true)
@@ -94,5 +96,19 @@ jobs:
           count=$(grep -c 'atuin init zsh' ~/.zshrc || true)
           echo "atuin init lines in ~/.zshrc: $count"
           test "$count" = 1
+      - name: Oh My Zsh installed once, completion loaded, no insecure folders
+        run: |
+          test -f ~/.oh-my-zsh/oh-my-zsh.sh
+          count=$(grep -c 'Installing Oh My Zsh' run1.log || true)
+          test "$count" = 1
+          # The re-run skips the existing folder.
+          if grep -F 'Installing Oh My Zsh' run3.log; then exit 1; fi
+          comps=$(zsh -i -c 'echo ${#_comps}' 2>/dev/null | tail -1)
+          echo "completion functions: $comps"
+          test "$comps" -gt 0
+          # compaudit prints the insecure folders and exits non-zero when it finds any: check both.
+          # Only its own output goes to the file, not what .zshrc prints on startup.
+          zsh -i -c 'compaudit >"$1" 2>&1' _ "$RUNNER_TEMP/compaudit.txt"
+          if [ -s "$RUNNER_TEMP/compaudit.txt" ]; then cat "$RUNNER_TEMP/compaudit.txt"; exit 1; fi
       - name: Homebrew installer skipped when brew is present
         run: if grep -F "Installing Homebrew" run1.log; then exit 1; fi

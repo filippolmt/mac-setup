@@ -1,19 +1,41 @@
 #!/bin/bash
-# Checks what setup.sh writes to ~/.zprofile and ~/.zshrc, with brew, sudo and fdesetup stubbed on PATH.
+# Checks what setup.sh changes in the shell setup: the lines in ~/.zprofile and ~/.zshrc, the
+# Oh My Zsh install and the permissions of Homebrew's zsh folders. brew, sudo, fdesetup, curl, uname
+# and chmod are stubbed on PATH and Homebrew's prefix is a temp folder, so it runs on any machine.
 set -euo pipefail
-
-if [[ -e /opt/homebrew/bin/brew ]]; then
-  echo "tests/shell-config.sh is meant for Linux/CI: /opt/homebrew/bin/brew exists, so setup.sh would run the real Homebrew." >&2
-  exit 1
-fi
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 stubs="$(mktemp -d)"
 trap 'rm -rf "$stubs"' EXIT
 for cmd in brew sudo fdesetup; do printf '#!/bin/sh\nexit 0\n' >"${stubs}/${cmd}"; done
-printf '#!/bin/sh\necho true\n' >"${stubs}/curl"
+# The Oh My Zsh URL serves a fake installer: like the real one it creates $ZSH and, only when
+# .zshrc is missing, writes a template; it logs one line per run. FAKE_OMZ_DOWNLOAD_FAILS makes
+# that download fail. Any other URL serves a no-op.
+cat >"${stubs}/curl" <<'STUB'
+#!/bin/sh
+case "$*" in
+  *ohmyzsh*) [ -z "$FAKE_OMZ_DOWNLOAD_FAILS" ] || exit 22
+  cat <<'INSTALLER'
+mkdir "$ZSH" && touch "$ZSH/oh-my-zsh.sh"
+rc="${ZDOTDIR:-$HOME}/.zshrc"
+[ -e "$rc" ] || echo '# omz template' >"$rc"
+echo "keep=$KEEP_ZSHRC chsh=$CHSH runzsh=$RUNZSH zsh=$ZSH" >>"$HOME/omz-runs"
+INSTALLER
+  ;;
+  *) echo true ;;
+esac
+STUB
 printf '#!/bin/sh\necho arm64\n' >"${stubs}/uname"
+# chmod is real unless FAKE_CHMOD_FAILS is set.
+cat >"${stubs}/chmod" <<'STUB'
+#!/bin/sh
+[ -z "$FAKE_CHMOD_FAILS" ] || exit 1
+exec /bin/chmod "$@"
+STUB
 chmod +x "${stubs}"/*
+prefix="${stubs}/homebrew"
+mkdir -p "${prefix}/share/zsh/site-functions" "${prefix}/share/zsh-completions"
+chmod -R g+w,o+w "${prefix}/share"
 
 # Prints the message and, if given, the file that shows what went wrong.
 fail() {
@@ -21,20 +43,23 @@ fail() {
   [[ -z "${2:-}" ]] || cat "$2" >&2
   exit 1
 }
-# ZDOTDIR is cleared unless the case sets zdot, so a developer's own one is never written.
+# ZDOTDIR is cleared unless the case sets zdot, so a developer's own one is never written; ZSH too.
 run() {
-  ZDOTDIR="${zdot:-}" HOME="${stubs}" PATH="${stubs}:${PATH}" "${repo}/setup.sh" "$@" >"${stubs}/out" 2>&1 ||
+  MAC_SETUP_TEST_BREW_PREFIX="${prefix}" ZSH="" ZDOTDIR="${zdot:-}" HOME="${stubs}" PATH="${stubs}:${PATH}" "${repo}/setup.sh" "$@" >"${stubs}/out" 2>&1 ||
     fail "setup.sh $* failed:" "${stubs}/out"
 }
 
 # The installer's own `shellenv zsh` line counts as present; ~/.zshrc ends without a newline.
-printf '%s\n' "eval \"\$(/opt/homebrew/bin/brew shellenv zsh)\"" >"${stubs}/.zprofile"
+printf '%s\n' "eval \"\$(${prefix}/bin/brew shellenv zsh)\"" >"${stubs}/.zprofile"
 printf 'alias ll="ls -l"' >"${stubs}/.zshrc"
 
 run
 if grep -q atuin "${stubs}/.zshrc"; then fail "base run wrote the Atuin line" "${stubs}/.zshrc"; fi
+[[ ! -e "${stubs}/omz-runs" ]] || fail "base run installed Oh My Zsh"
 run --dev
 run --dev
+runs="$(cat "${stubs}/omz-runs" || true)"
+[[ "${runs}" == "keep=yes chsh=no runzsh=no zsh=${stubs}/.oh-my-zsh" ]] || fail "Oh My Zsh installer not run exactly once, unattended, keeping .zshrc:" "${stubs}/omz-runs"
 
 n="$(grep -c 'brew shellenv' "${stubs}/.zprofile" || true)"
 [[ "${n}" == 1 ]] || fail "brew shellenv written ${n} times in .zprofile:" "${stubs}/.zprofile"
@@ -42,17 +67,52 @@ n="$(grep -c 'atuin init zsh' "${stubs}/.zshrc" || true)"
 [[ "${n}" == 1 ]] || fail "Atuin line written ${n} times in .zshrc:" "${stubs}/.zshrc"
 grep -qx 'alias ll="ls -l"' "${stubs}/.zshrc" || fail "the last line of .zshrc was joined:" "${stubs}/.zshrc"
 
+# --dev removes group and other write from share and everything in share/zsh and share/zsh-completions.
+writable="$(find "${prefix}/share" \( -perm -g=w -o -perm -o=w \))"
+[[ -z "${writable}" ]] || fail "still group or other writable: ${writable}"
+
+# When chmod fails, the run warns and goes on.
+FAKE_CHMOD_FAILS=1 run --dev
+grep -q 'Warning: could not remove group and other write' "${stubs}/out" || fail "no warning when chmod fails:" "${stubs}/out"
+grep -q '^Done:' "${stubs}/out" || fail "the run stopped when chmod failed:" "${stubs}/out"
+
 # A .zshrc from the dotfiles that already loads Atuin is left byte for byte as it was.
 printf '%s\n' "eval \"\$(atuin init zsh)\"" >"${stubs}/dotfiles.zshrc"
 cp "${stubs}/dotfiles.zshrc" "${stubs}/.zshrc"
 run --dev
 cmp -s "${stubs}/.zshrc" "${stubs}/dotfiles.zshrc" || fail "setup.sh changed a .zshrc that already loads Atuin:" "${stubs}/.zshrc"
 
-# With ZDOTDIR set, zsh reads its files from there: the lines go there, ~ stays as it was.
+# Something at the folder without oh-my-zsh.sh is skipped with a warning, not reinstalled.
+mv "${stubs}/.oh-my-zsh" "${stubs}/omz.ok"
+mkdir "${stubs}/.oh-my-zsh"
+run --dev
+grep -q 'has no oh-my-zsh.sh' "${stubs}/out" || fail "no warning for a folder without oh-my-zsh.sh:" "${stubs}/out"
+n="$(grep -c . "${stubs}/omz-runs" || true)"
+[[ "${n}" == 1 ]] || fail "the installer ran on an existing folder:" "${stubs}/omz-runs"
+rmdir "${stubs}/.oh-my-zsh"
+# So is a broken symlink.
+ln -s "${stubs}/nowhere" "${stubs}/.oh-my-zsh"
+run --dev
+grep -q 'has no oh-my-zsh.sh' "${stubs}/out" || fail "no warning for a broken symlink:" "${stubs}/out"
+rm "${stubs}/.oh-my-zsh"
+
+# A failed Oh My Zsh download warns; the run goes on and still writes the Atuin line.
+printf 'alias ll="ls -l"\n' >"${stubs}/.zshrc"
+FAKE_OMZ_DOWNLOAD_FAILS=1 run --dev
+grep -q 'Warning: Could not download the Oh My Zsh installer' "${stubs}/out" || fail "no warning when the Oh My Zsh download fails:" "${stubs}/out"
+grep -q '^Done:' "${stubs}/out" || fail "the run stopped when the Oh My Zsh download failed:" "${stubs}/out"
+grep -q 'atuin init zsh' "${stubs}/.zshrc" || fail "no Atuin line after a failed Oh My Zsh download:" "${stubs}/.zshrc"
+mv "${stubs}/omz.ok" "${stubs}/.oh-my-zsh"
+
+# With ZDOTDIR set and no .zshrc there, zsh reads its files from there: Oh My Zsh goes in
+# $ZDOTDIR/ohmyzsh as the installer's default, its template comes first, then the lines; ~ stays as it was.
 zdot="${stubs}/zdot"
 mkdir "${zdot}"
 cp "${stubs}/.zshrc" "${stubs}/zshrc.before"
 run --dev
+[[ -d "${zdot}/ohmyzsh" ]] || fail "ZDOTDIR run did not install Oh My Zsh in \$ZDOTDIR/ohmyzsh:" "${stubs}/omz-runs"
+first="$(head -n 1 "${zdot}/.zshrc" || true)"
+[[ "${first}" == "# omz template" ]] || fail "ZDOTDIR .zshrc does not start with the installer template:" "${zdot}/.zshrc"
 for f in .zprofile .zshrc; do
   n="$(grep -c 'brew shellenv\|atuin init zsh' "${zdot}/${f}" || true)"
   [[ "${n}" == 1 ]] || fail "ZDOTDIR ${f}:" "${zdot}/${f}"
