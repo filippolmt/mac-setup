@@ -43,7 +43,7 @@ brew "navi"
 brew "fastfetch"
 brew "mole"
 
-# Shell: installs the tools only; their configuration lives in your dotfiles (chezmoi).
+# Shell: setup.sh --dev writes the starter .zshrc that loads them when there is no .zshrc, otherwise only notes what it misses.
 brew "zsh"
 brew "starship"
 brew "zsh-autosuggestions"

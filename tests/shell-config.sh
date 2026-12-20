@@ -1,6 +1,7 @@
 #!/bin/bash
 # Checks what setup.sh changes in the shell setup: the lines in ~/.zprofile and ~/.zshrc, the
-# Oh My Zsh install and the permissions of Homebrew's zsh folders. brew, sudo, fdesetup, curl, uname
+# starter .zshrc and the note on an existing one, the Oh My Zsh install and the permissions of
+# Homebrew's zsh folders. brew, sudo, fdesetup, curl, uname
 # and chmod are stubbed on PATH and Homebrew's prefix is a temp folder, so it runs on any machine.
 set -euo pipefail
 
@@ -53,10 +54,18 @@ run() {
 printf '%s\n' "eval \"\$(${prefix}/bin/brew shellenv zsh)\"" >"${stubs}/.zprofile"
 printf 'alias ll="ls -l"' >"${stubs}/.zshrc"
 
+# The starter .zshrc is valid zsh. zsh is on every Mac; CI's Linux job installs it.
+command -v zsh >/dev/null || fail "zsh is needed to check zsh/starter.zshrc"
+zsh -n "${repo}/zsh/starter.zshrc" || fail "zsh/starter.zshrc does not parse"
+
 run
 if grep -q atuin "${stubs}/.zshrc"; then fail "base run wrote the Atuin line" "${stubs}/.zshrc"; fi
 [[ ! -e "${stubs}/omz-runs" ]] || fail "base run installed Oh My Zsh"
+if grep -q '^Note:' "${stubs}/out"; then fail "base run printed a note on .zshrc:" "${stubs}/out"; fi
 run --dev
+# An existing .zshrc is kept; the run names every shell tool it does not load.
+grep -qF "Note: ${stubs}/.zshrc does not load Oh My Zsh, zsh-completions, fzf, fzf-tab, zoxide, starship, zsh-autosuggestions, zsh-syntax-highlighting." "${stubs}/out" ||
+  fail "no note naming every tool an existing .zshrc does not load:" "${stubs}/out"
 run --dev
 runs="$(cat "${stubs}/omz-runs" || true)"
 [[ "${runs}" == "keep=yes chsh=no runzsh=no zsh=${stubs}/.oh-my-zsh" ]] || fail "Oh My Zsh installer not run exactly once, unattended, keeping .zshrc:" "${stubs}/omz-runs"
@@ -82,6 +91,14 @@ cp "${stubs}/dotfiles.zshrc" "${stubs}/.zshrc"
 run --dev
 cmp -s "${stubs}/.zshrc" "${stubs}/dotfiles.zshrc" || fail "setup.sh changed a .zshrc that already loads Atuin:" "${stubs}/.zshrc"
 
+# A .zshrc that loads every tool gets no note; one that names them only in comments does.
+cp "${repo}/zsh/starter.zshrc" "${stubs}/.zshrc"
+run --dev
+if grep -q '^Note:' "${stubs}/out"; then fail "note on a .zshrc that loads every tool:" "${stubs}/out"; fi
+sed 's/^/# /' "${repo}/zsh/starter.zshrc" >"${stubs}/.zshrc"
+run --dev
+grep -q '^Note: .* does not load Oh My Zsh,' "${stubs}/out" || fail "commented lines counted as loading the tools:" "${stubs}/out"
+
 # Something at the folder without oh-my-zsh.sh is skipped with a warning, not reinstalled.
 mv "${stubs}/.oh-my-zsh" "${stubs}/omz.ok"
 mkdir "${stubs}/.oh-my-zsh"
@@ -105,14 +122,15 @@ grep -q 'atuin init zsh' "${stubs}/.zshrc" || fail "no Atuin line after a failed
 mv "${stubs}/omz.ok" "${stubs}/.oh-my-zsh"
 
 # With ZDOTDIR set and no .zshrc there, zsh reads its files from there: Oh My Zsh goes in
-# $ZDOTDIR/ohmyzsh as the installer's default, its template comes first, then the lines; ~ stays as it was.
+# $ZDOTDIR/ohmyzsh as the installer's default, and .zshrc is the starter, which the Oh My Zsh
+# installer keeps and which already loads Atuin; no note. ~ stays as it was.
 zdot="${stubs}/zdot"
 mkdir "${zdot}"
 cp "${stubs}/.zshrc" "${stubs}/zshrc.before"
 run --dev
 [[ -d "${zdot}/ohmyzsh" ]] || fail "ZDOTDIR run did not install Oh My Zsh in \$ZDOTDIR/ohmyzsh:" "${stubs}/omz-runs"
-first="$(head -n 1 "${zdot}/.zshrc" || true)"
-[[ "${first}" == "# omz template" ]] || fail "ZDOTDIR .zshrc does not start with the installer template:" "${zdot}/.zshrc"
+cmp -s "${zdot}/.zshrc" "${repo}/zsh/starter.zshrc" || fail "ZDOTDIR .zshrc is not the starter .zshrc:" "${zdot}/.zshrc"
+if grep -q '^Note:' "${stubs}/out"; then fail "note after writing the starter .zshrc:" "${stubs}/out"; fi
 for f in .zprofile .zshrc; do
   n="$(grep -c 'brew shellenv\|atuin init zsh' "${zdot}/${f}" || true)"
   [[ "${n}" == 1 ]] || fail "ZDOTDIR ${f}:" "${zdot}/${f}"

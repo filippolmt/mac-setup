@@ -15,16 +15,51 @@ die() {
   exit 1
 }
 
-# Sets list_path to a list in brewfiles/: the local copy, or a download when piped.
+# Sets repo_path to the file at path $1 in this repository, described as $2 in errors:
+# the local copy, or a download from MAC_SETUP_REF when piped.
 # A global, not stdout: inside $(…) bash would turn off set -e for the function.
-list_file() {
+repo_file() {
   if [[ -z "${tmp_dir}" ]]; then
-    list_path="${script_dir}/brewfiles/$1"
+    repo_path="${script_dir}/$1"
     return
   fi
-  local url="https://raw.githubusercontent.com/filippolmt/mac-setup/${ref}/brewfiles/$1"
-  curl -fsSL "${url}" -o "${tmp_dir}/$1" || die "Could not download the app list from ${url}. See the curl error above, then run the command again."
-  list_path="${tmp_dir}/$1"
+  local url="https://raw.githubusercontent.com/filippolmt/mac-setup/${ref}/$1"
+  repo_path="${tmp_dir}/$(basename "$1")"
+  curl -fsSL "${url}" -o "${repo_path}" || die "Could not download $2 from ${url}. See the curl error above, then run the command again."
+}
+
+# Writes the starter .zshrc ($1) as .zshrc in ${ZDOTDIR:-~}, only when there is none:
+# an existing one (dotfiles, hand-written, another installer's) is never rewritten.
+# See docs/adr/0001-starter-zshrc-only-when-missing.md.
+write_starter_zshrc() {
+  local zshrc="${ZDOTDIR:-${HOME}}/.zshrc"
+  [[ ! -e "${zshrc}" && ! -L "${zshrc}" ]] || return 0
+  mkdir -p "$(dirname "${zshrc}")"
+  cp "$1" "${zshrc}"
+  echo "Wrote the starter .zshrc to ${zshrc}: it loads Oh My Zsh and the shell tools."
+}
+
+# Prints a Note: naming the shell tools of the developer list that .zshrc in ${ZDOTDIR:-~}
+# does not mention, ignoring commented lines. Mentioned is enough: the order is the person's.
+note_unloaded_shell_tools() {
+  local zshrc="${ZDOTDIR:-${HOME}}/.zshrc" text missing=() entry
+  text="$(grep -v '^[[:space:]]*#' "${zshrc}" 2>/dev/null || true)"
+  # Each entry: tool name, then an extended regex for the lines that load it.
+  for entry in \
+    'Oh My Zsh|oh-my-zsh\.sh' \
+    'zsh-completions|zsh-completions' \
+    'fzf|fzf --zsh|\.fzf\.zsh|fzf/shell/' \
+    'fzf-tab|fzf-tab\.(plugin\.)?zsh' \
+    'zoxide|zoxide init' \
+    'starship|starship init' \
+    'zsh-autosuggestions|zsh-autosuggestions' \
+    'zsh-syntax-highlighting|zsh-syntax-highlighting'; do
+    grep -Eq "${entry#*|}" <<<"${text}" || missing+=("${entry%%|*}")
+  done
+  [[ ${#missing[@]} -gt 0 ]] || return 0
+  local names
+  names="$(printf '%s, ' "${missing[@]}")"
+  echo "Note: ${zshrc} does not load ${names%, }. zsh/starter.zshrc in this repository shows the lines, in a working order."
 }
 
 # Appends line ($3) to file ($1) unless a line matches the grep pattern ($2).
@@ -119,11 +154,16 @@ main() {
 
   local list brewfile brewfiles=()
   for list in "${lists[@]}"; do
-    list_file "${list}.Brewfile"
-    brewfile="${list_path}"
+    repo_file "brewfiles/${list}.Brewfile" "the app list"
+    brewfile="${repo_path}"
     [[ -f "${brewfile}" ]] || die "App list not found: ${brewfile}"
     brewfiles+=("${brewfile}")
   done
+  local starter=""
+  if ${dev}; then
+    repo_file zsh/starter.zshrc "the starter .zshrc"
+    starter="${repo_path}"
+  fi
 
   echo "NetBird installs a system service: enter your Mac password if asked."
   echo "If macOS asks whether to open \"Netbird UI\", click Open: setup waits until you do."
@@ -161,7 +201,8 @@ main() {
   if ${dev}; then
     # After brew bundle, which can leave share/ group-writable.
     secure_zsh_completions "${brew_prefix}"
-    # Before the Atuin line: with no .zshrc yet, the installer writes its template first.
+    # Before Oh My Zsh, whose installer keeps it, and before the Atuin line, which it already has.
+    write_starter_zshrc "${starter}"
     install_oh_my_zsh
 
     # Atuin replaces the shell history search only once zsh loads it.
@@ -181,6 +222,9 @@ main() {
     *) echo "Note: Could not check FileVault (fdesetup exit code ${filevault_rc}). Check it in System Settings > Privacy & Security > FileVault." ;;
   esac
 
+  if ${dev}; then
+    note_unloaded_shell_tools
+  fi
   echo "NetBird is installed but not connected to any network: open Netbird UI from Applications and connect it yourself."
 }
 
