@@ -1,6 +1,6 @@
 #!/bin/bash
 # Installs the base app list with Homebrew; --dev adds the developer list.
-# Also makes zsh load Homebrew (.zprofile), in $ZDOTDIR or ~. With --dev it installs Oh My Zsh
+# Also makes zsh load Homebrew (.zprofile), in $ZDOTDIR or ~ (a missing $ZDOTDIR is created). With --dev it installs Oh My Zsh
 # when its folder is missing and writes the starter .zshrc (zsh/starter.zshrc) when there is no
 # .zshrc; an existing .zshrc only gets the Atuin line, and a note on the shell tools it misses.
 # Re-runs install what is missing, upgrade what is listed and never remove anything.
@@ -71,6 +71,24 @@ note_unmentioned_shell_tools() {
   local names
   names="$(printf '%s, ' "${missing[@]}")"
   echo "Note: $1 does not mention ${names%, }. The starter .zshrc shows their lines in a working order: $2"
+}
+
+# Makes sure the folder zsh reads its startup files from ($1, ZDOTDIR or ~) can be written to.
+# A ZDOTDIR that does not exist yet (dotfiles not applied) is created, as the Oh My Zsh installer
+# does. A relative path, a file, or a symlink to a missing folder stops the run: creating or
+# writing there would put the files where zsh does not look, or create the dotfiles' target.
+prepare_zdotdir() {
+  [[ "$1" == /* ]] ||
+    die "ZDOTDIR is '$1', not a full path, so zsh would look for it from whatever folder it starts in. Set it to a full path, or unset it, and run this script again."
+  [[ ! -d "$1" ]] || return 0
+  if [[ -L "$1" ]]; then
+    die "ZDOTDIR $1 is a symlink to a missing folder. Restore its target (for example with chezmoi apply) and run this script again."
+  elif [[ -e "$1" ]]; then
+    die "ZDOTDIR $1 is a file, not a folder. Make it a folder, or unset ZDOTDIR, and run this script again."
+  fi
+  mkdir -p "$1" ||
+    die "Could not create ZDOTDIR $1 (see the error above). Create it, or unset ZDOTDIR, and run this script again."
+  echo "Created ZDOTDIR $1: zsh reads its startup files from there."
 }
 
 # Appends line ($3) to file ($1) unless a line matches the grep pattern ($2).
@@ -180,6 +198,11 @@ main() {
     starter_source="${repo_source}"
   fi
 
+  # zsh reads its startup files from ZDOTDIR, else ~. Checked before anything is installed.
+  local zdotdir="${ZDOTDIR:-${HOME}}"
+  local zshrc="${zdotdir}/.zshrc"
+  prepare_zdotdir "${zdotdir}"
+
   echo "NetBird installs a system service: enter your Mac password if asked."
   echo "If macOS asks whether to open \"Netbird UI\", click Open: setup waits until you do."
   sudo -v || die "Administrator access is required to install the apps."
@@ -203,8 +226,6 @@ main() {
   eval "${shellenv}"
 
   # Load Homebrew in new Terminal windows. Same check as the installer's, so a `shellenv zsh` line counts too.
-  local zdotdir="${ZDOTDIR:-${HOME}}"
-  local zshrc="${zdotdir}/.zshrc"
   append_once "${zdotdir}/.zprofile" "eval \"\\\$(${brew_prefix}/bin/brew shellenv[^\"]*)\"" "eval \"\$(${brew_prefix}/bin/brew shellenv)\""
 
   # Never call `brew bundle cleanup`: apps outside the lists must stay.
