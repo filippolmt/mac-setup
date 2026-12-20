@@ -1,6 +1,6 @@
 # Write the starter .zshrc only when none exists; never edit an existing one beyond the Atuin line
 
-`setup.sh --dev` writes the starter .zshrc only on a Mac without a `.zshrc`. An existing `.zshrc`, from dotfiles or written by hand, is never rewritten or reordered: the script only appends the Atuin line when missing, and lists the shell tools the file does not load.
+`setup.sh --dev` writes the starter .zshrc only on a Mac without a `.zshrc`. An existing `.zshrc`, from dotfiles or written by hand, is never rewritten or reordered: the script only appends the Atuin line when missing, and lists the shell tools the file does not mention.
 
 Several tools must load in a set order (completion folders before compinit, fzf-tab after it, zsh-syntax-highlighting last), so appending their lines to the end of someone's file would break them silently. Rewriting it would destroy their configuration, and would show as drift for dotfiles managers such as chezmoi.
 

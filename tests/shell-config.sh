@@ -9,12 +9,22 @@ repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 stubs="$(mktemp -d)"
 trap 'rm -rf "$stubs"' EXIT
 for cmd in brew sudo fdesetup; do printf '#!/bin/sh\nexit 0\n' >"${stubs}/${cmd}"; done
-# The Oh My Zsh URL serves a fake installer: like the real one it creates $ZSH and, only when
-# .zshrc is missing, writes a template; it logs one line per run. FAKE_OMZ_DOWNLOAD_FAILS makes
-# that download fail. Any other URL serves a no-op.
+# curl stub. The Oh My Zsh URL serves a fake installer: like the real one it creates $ZSH and,
+# only when .zshrc is missing, writes its template; it logs one line per run. A URL of this
+# repository (a piped run) copies the file from the clone in FAKE_REPO to curl's -o path.
+# FAKE_OMZ_DOWNLOAD_FAILS and FAKE_STARTER_DOWNLOAD_FAILS make those downloads fail. Any other
+# URL serves a no-op.
 cat >"${stubs}/curl" <<'STUB'
 #!/bin/sh
-case "$*" in
+out="" url=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o) out="$2"; shift 2 ;;
+    -*) shift ;;
+    *) url="$1"; shift ;;
+  esac
+done
+case "$url" in
   *ohmyzsh*) [ -z "$FAKE_OMZ_DOWNLOAD_FAILS" ] || exit 22
   cat <<'INSTALLER'
 mkdir "$ZSH" && touch "$ZSH/oh-my-zsh.sh"
@@ -23,6 +33,10 @@ rc="${ZDOTDIR:-$HOME}/.zshrc"
 echo "keep=$KEEP_ZSHRC chsh=$CHSH runzsh=$RUNZSH zsh=$ZSH" >>"$HOME/omz-runs"
 INSTALLER
   ;;
+  */filippolmt/mac-setup/*)
+    case "$url" in *starter.zshrc) [ -z "$FAKE_STARTER_DOWNLOAD_FAILS" ] || exit 22 ;; esac
+    path="${url#*/filippolmt/mac-setup/}"
+    cp "$FAKE_REPO/${path#*/}" "$out" ;;
   *) echo true ;;
 esac
 STUB
@@ -49,6 +63,11 @@ run() {
   MAC_SETUP_TEST_BREW_PREFIX="${prefix}" ZSH="" ZDOTDIR="${zdot:-}" HOME="${stubs}" PATH="${stubs}:${PATH}" "${repo}/setup.sh" "$@" >"${stubs}/out" 2>&1 ||
     fail "setup.sh $* failed:" "${stubs}/out"
 }
+# As run, but piped into bash as the README's curl command does: files come from the curl stub.
+run_piped() {
+  MAC_SETUP_REF=test-ref FAKE_REPO="${repo}" MAC_SETUP_TEST_BREW_PREFIX="${prefix}" ZSH="" ZDOTDIR="${zdot:-}" HOME="${stubs}" PATH="${stubs}:${PATH}" \
+    /bin/bash -s -- "$@" <"${repo}/setup.sh" >"${stubs}/out" 2>&1 || fail "piped setup.sh $* failed:" "${stubs}/out"
+}
 
 # The installer's own `shellenv zsh` line counts as present; ~/.zshrc ends without a newline.
 printf '%s\n' "eval \"\$(${prefix}/bin/brew shellenv zsh)\"" >"${stubs}/.zprofile"
@@ -63,10 +82,14 @@ if grep -q atuin "${stubs}/.zshrc"; then fail "base run wrote the Atuin line" "$
 [[ ! -e "${stubs}/omz-runs" ]] || fail "base run installed Oh My Zsh"
 if grep -q '^Note:' "${stubs}/out"; then fail "base run printed a note on .zshrc:" "${stubs}/out"; fi
 run --dev
-# An existing .zshrc is kept; the run names every shell tool it does not load.
+# An existing .zshrc is kept; the run names every shell tool it does not mention.
 # Only the start and the end are checked, so adding a tool does not mean editing this line.
-grep -q "^Note: ${stubs}/.zshrc does not load Oh My Zsh, zsh-completions, .*: ${repo}/zsh/starter.zshrc\$" "${stubs}/out" ||
-  fail "no note naming the tools an existing .zshrc does not load, with the starter's path:" "${stubs}/out"
+grep -q "^Note: ${stubs}/.zshrc does not mention Oh My Zsh, zsh-completions, .*: ${repo}/zsh/starter.zshrc\$" "${stubs}/out" ||
+  fail "no note naming the tools an existing .zshrc does not mention, with the starter's path:" "${stubs}/out"
+# Piped, the note points to the starter's URL at MAC_SETUP_REF instead.
+run_piped --dev
+grep -q "^Note: .*: https://raw.githubusercontent.com/filippolmt/mac-setup/test-ref/zsh/starter.zshrc\$" "${stubs}/out" ||
+  fail "piped, the note does not point to the starter's URL:" "${stubs}/out"
 run --dev
 runs="$(cat "${stubs}/omz-runs" || true)"
 [[ "${runs}" == "keep=yes chsh=no runzsh=no zsh=${stubs}/.oh-my-zsh" ]] || fail "Oh My Zsh installer not run exactly once, unattended, keeping .zshrc:" "${stubs}/omz-runs"
@@ -91,7 +114,7 @@ printf '%s\n' "eval \"\$(atuin init zsh)\"" >"${stubs}/dotfiles.zshrc"
 cp "${stubs}/dotfiles.zshrc" "${stubs}/.zshrc"
 run --dev
 cmp -s "${stubs}/.zshrc" "${stubs}/dotfiles.zshrc" || fail "setup.sh changed a .zshrc that already loads Atuin:" "${stubs}/.zshrc"
-grep -q '^Note: .* does not load Oh My Zsh,' "${stubs}/out" || fail "no note on an unchanged .zshrc that misses the tools:" "${stubs}/out"
+grep -q '^Note: .* does not mention Oh My Zsh,' "${stubs}/out" || fail "no note on an unchanged .zshrc that misses the tools:" "${stubs}/out"
 
 # Any form that names a tool counts: Oh My Zsh's plugins=(), a plugin manager. fzf-tab is not fzf.
 cat >"${stubs}/.zshrc" <<'ZSHRC'
@@ -100,7 +123,7 @@ source $ZSH/oh-my-zsh.sh
 zinit light Aloxaf/fzf-tab
 ZSHRC
 run --dev
-grep -q 'does not load zsh-completions, starship, zsh-autosuggestions, zsh-syntax-highlighting\.' "${stubs}/out" ||
+grep -q 'does not mention zsh-completions, starship, zsh-autosuggestions, zsh-syntax-highlighting\.' "${stubs}/out" ||
   fail "a tool named in another form counted as missing:" "${stubs}/out"
 printf '%s\n' 'source /opt/homebrew/share/fzf-tab/fzf-tab.zsh' >"${stubs}/.zshrc"
 run --dev
@@ -112,7 +135,7 @@ run --dev
 if grep -q '^Note:' "${stubs}/out"; then fail "note on a .zshrc that loads every tool:" "${stubs}/out"; fi
 sed 's/^/# /' "${repo}/zsh/starter.zshrc" >"${stubs}/.zshrc"
 run --dev
-grep -q '^Note: .* does not load Oh My Zsh,' "${stubs}/out" || fail "commented lines counted as loading the tools:" "${stubs}/out"
+grep -q '^Note: .* does not mention Oh My Zsh,' "${stubs}/out" || fail "commented lines counted as loading the tools:" "${stubs}/out"
 
 # Something at the folder without oh-my-zsh.sh is skipped with a warning, not reinstalled.
 mv "${stubs}/.oh-my-zsh" "${stubs}/omz.ok"
@@ -142,7 +165,28 @@ run --dev
 grep -q "^Wrote the starter .zshrc to ${stubs}/.zshrc" "${stubs}/out" || fail "no message about the starter .zshrc:" "${stubs}/out"
 run --dev
 cmp -s "${stubs}/.zshrc" "${repo}/zsh/starter.zshrc" || fail ".zshrc in HOME is not the starter .zshrc after two runs:" "${stubs}/.zshrc"
+n="$(grep -c 'atuin init zsh' "${stubs}/.zshrc" || true)"
+[[ "${n}" == 1 ]] || fail "Atuin line ${n} times in the starter .zshrc after two runs:" "${stubs}/.zshrc"
 if grep -q '^Note:\|^Wrote the starter' "${stubs}/out"; then fail "a re-run wrote the starter again or noted it:" "${stubs}/out"; fi
+# If the starter cannot be downloaded, the run warns and goes on: the Oh My Zsh template instead.
+rm "${stubs}/.zshrc"
+mv "${stubs}/.oh-my-zsh" "${stubs}/omz.ok"
+FAKE_STARTER_DOWNLOAD_FAILS=1 run_piped --dev
+grep -q '^Warning: Could not download the starter .zshrc' "${stubs}/out" || fail "no warning when the starter download fails:" "${stubs}/out"
+grep -q '^Done:' "${stubs}/out" || fail "the run stopped when the starter download failed:" "${stubs}/out"
+first="$(head -n 1 "${stubs}/.zshrc" || true)"
+[[ "${first}" == "# omz template" ]] || fail "without the starter, .zshrc is not the Oh My Zsh template:" "${stubs}/.zshrc"
+rm -rf "${stubs}/.oh-my-zsh"
+mv "${stubs}/omz.ok" "${stubs}/.oh-my-zsh"
+
+# A .zshrc symlink to a missing file is left alone, its target not created, with a warning.
+rm "${stubs}/.zshrc"
+ln -s "${stubs}/dotfiles/zshrc" "${stubs}/.zshrc"
+run --dev
+[[ -L "${stubs}/.zshrc" && ! -e "${stubs}/dotfiles/zshrc" ]] || fail "setup.sh wrote through a broken .zshrc symlink"
+grep -q 'is a symlink to a missing file' "${stubs}/out" || fail "no warning for a broken .zshrc symlink:" "${stubs}/out"
+if grep -q '^Note:' "${stubs}/out"; then fail "note on a broken .zshrc symlink:" "${stubs}/out"; fi
+rm "${stubs}/.zshrc"
 mv "${stubs}/zshrc.saved" "${stubs}/.zshrc"
 
 # With ZDOTDIR set and no .zshrc there, zsh reads its files from there: Oh My Zsh goes in

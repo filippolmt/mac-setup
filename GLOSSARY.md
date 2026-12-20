@@ -21,5 +21,5 @@ The complete `.zshrc` this repository offers to a Mac that has none, loading eve
 _Avoid_: template, default zshrc
 
 **Oh My Zsh template**:
-The `.zshrc` that the Oh My Zsh installer writes when none exists; never the starter .zshrc.
+The `.zshrc` that the Oh My Zsh installer writes when none exists. A Mac ends up with it only when the starter .zshrc could not be had.
 _Avoid_: starter

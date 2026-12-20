@@ -31,10 +31,8 @@ brew "doggo"
 brew "telnet"
 brew "wireguard-tools"
 brew "fd"
-brew "fzf"
 brew "bat"
 brew "eza"
-brew "zoxide"
 brew "procs"
 brew "dust"
 brew "duf"
@@ -43,8 +41,11 @@ brew "navi"
 brew "fastfetch"
 brew "mole"
 
-# Shell: setup.sh --dev writes the starter .zshrc that loads them when there is no .zshrc, otherwise only notes what it misses.
+# Shell: the tools zsh loads (chezmoi aside). setup.sh --dev writes the starter .zshrc that loads
+# them when there is no .zshrc, otherwise only notes the ones it does not mention.
 brew "zsh"
+brew "fzf"
+brew "zoxide"
 brew "starship"
 brew "zsh-autosuggestions"
 brew "zsh-syntax-highlighting"
