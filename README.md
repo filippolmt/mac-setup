@@ -66,6 +66,8 @@ With `--dev` the script also removes group and other write from `/opt/homebrew/s
 
 ### The shell setup
 
+The script writes zsh's startup files in `$ZDOTDIR` if set, otherwise `~`. A `$ZDOTDIR` that does not exist yet is created; one that is not a full path, is a file, or is a symlink to a missing folder stops the script before it installs anything, with what to fix.
+
 With `--dev`, what the script does with `.zshrc` depends on whether you already have one:
 
 - **No `.zshrc`**: it writes the starter .zshrc, [`zsh/starter.zshrc`](zsh/starter.zshrc), which loads Oh My Zsh and every Shell tool above except chezmoi, in an order that works. It is written once and is yours from then on: a re-run never rewrites it, so later changes to the starter do not reach you. To get the current one, rename your `.zshrc` and run the script again. If the starter cannot be downloaded or written, the script warns and goes on, and the Oh My Zsh installer writes its own template instead.

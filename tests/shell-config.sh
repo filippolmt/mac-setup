@@ -1,5 +1,5 @@
 #!/bin/bash
-# Checks what setup.sh changes in the shell setup: the lines in ~/.zprofile and ~/.zshrc, the
+# Checks what setup.sh changes in the shell setup: ZDOTDIR, the lines in ~/.zprofile and ~/.zshrc, the
 # starter .zshrc and the note on an existing one, the Oh My Zsh install and the permissions of
 # Homebrew's zsh folders. brew, sudo, fdesetup, curl, uname
 # and chmod are stubbed on PATH and Homebrew's prefix is a temp folder, so it runs on any machine.
@@ -205,10 +205,35 @@ for f in .zprofile .zshrc; do
   [[ "${n}" == 1 ]] || fail "ZDOTDIR ${f}:" "${zdot}/${f}"
 done
 cmp -s "${stubs}/.zshrc" "${stubs}/zshrc.before" || fail "a ZDOTDIR run changed ~/.zshrc:" "${stubs}/.zshrc"
-# A ZDOTDIR that does not exist yet is created, and gets the starter .zshrc and the Homebrew line.
+# A ZDOTDIR that does not exist yet is created, and gets the starter .zshrc and the Homebrew line;
+# a re-run creates nothing and adds nothing.
 zdot="${stubs}/not-yet/zdot"
 run --dev
 grep -q "^Created ZDOTDIR ${zdot}" "${stubs}/out" || fail "no message about creating ZDOTDIR:" "${stubs}/out"
+run --dev
+if grep -q '^Created ZDOTDIR' "${stubs}/out"; then fail "a re-run created ZDOTDIR again:" "${stubs}/out"; fi
 cmp -s "${zdot}/.zshrc" "${repo}/zsh/starter.zshrc" || fail "the new ZDOTDIR did not get the starter .zshrc:" "${zdot}/.zshrc"
-grep -q 'brew shellenv' "${zdot}/.zprofile" || fail "the new ZDOTDIR did not get the Homebrew line:" "${zdot}/.zprofile"
+n="$(grep -c 'brew shellenv' "${zdot}/.zprofile" || true)"
+[[ "${n}" == 1 ]] || fail "brew shellenv ${n} times in the new ZDOTDIR's .zprofile:" "${zdot}/.zprofile"
+
+# Without --dev too: the folder is created for .zprofile, and gets no .zshrc.
+zdot="${stubs}/not-yet/base"
+run
+[[ -f "${zdot}/.zprofile" && ! -e "${zdot}/.zshrc" ]] || fail "a base run with a missing ZDOTDIR:" "${stubs}/out"
+
+# A ZDOTDIR that is relative, a file, or a symlink to a missing folder stops the run before any
+# install, with what to fix, and nothing is created.
+run_fails() {
+  if MAC_SETUP_TEST_BREW_PREFIX="${prefix}" ZSH="" ZDOTDIR="$1" HOME="${stubs}" PATH="${stubs}:${PATH}" \
+    "${repo}/setup.sh" --dev >"${stubs}/out" 2>&1; then fail "setup.sh succeeded with ZDOTDIR=$1:" "${stubs}/out"; fi
+  grep -q "^Error: $2" "${stubs}/out" || fail "with ZDOTDIR=$1, no error '$2':" "${stubs}/out"
+  if grep -q '^Installing the apps' "${stubs}/out"; then fail "with ZDOTDIR=$1, apps were installed first:" "${stubs}/out"; fi
+}
+(cd "${stubs}" && run_fails rel/zdot "ZDOTDIR is 'rel/zdot', not a full path")
+[[ ! -e "${stubs}/rel" ]] || fail "a relative ZDOTDIR was created"
+touch "${stubs}/zdot-file"
+run_fails "${stubs}/zdot-file" "ZDOTDIR ${stubs}/zdot-file is a file"
+ln -s "${stubs}/dotfiles-zsh" "${stubs}/zdot-link"
+run_fails "${stubs}/zdot-link" "ZDOTDIR ${stubs}/zdot-link is a symlink to a missing folder"
+[[ ! -e "${stubs}/dotfiles-zsh" ]] || fail "the target of a broken ZDOTDIR symlink was created"
 echo "ok: shell config"
