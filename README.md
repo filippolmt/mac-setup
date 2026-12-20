@@ -58,11 +58,21 @@ Developer list (`--dev`, on top of the base list):
 - Claude Code
 - proximo and toolbox
 - Meslo LG Nerd Font
-- Command-line tools: gh, lazygit, lazydocker, docker-compose, pre-commit, node, tmux, wget, rsync, bind (dig), doggo, telnet, wireguard-tools, fd, fzf, bat, eza, zoxide, procs, dust, duf, btop, navi, fastfetch, mole
-- Shell: zsh, starship, zsh-autosuggestions, zsh-syntax-highlighting, zsh-completions, fzf-tab, chezmoi, atuin. Only the programs, except for Atuin: the script appends the line that loads it to `.zshrc`, in `$ZDOTDIR` if set, otherwise `~`. The line is added only if `.zshrc` has no `atuin init zsh` yet: if your dotfiles manage `.zshrc` (chezmoi), put the line there and the script leaves the file alone.
-- Oh My Zsh (not in Homebrew: the script runs its official installer), in `$ZSH` if set, otherwise in the installer's default folder (`$ZDOTDIR/ohmyzsh` when `ZDOTDIR` is set, else `~/.oh-my-zsh`), only if that folder does not exist yet. If you set `ZDOTDIR` and your `.zshrc` expects `~/.oh-my-zsh`, export `ZSH` before running the script, or Oh My Zsh lands where your `.zshrc` does not look. The installer keeps an existing `.zshrc` and does not change the login shell; with no `.zshrc`, it writes its own template. An existing folder is skipped, as Oh My Zsh updates itself; if it has no `oh-my-zsh.sh`, the script says so.
+- Command-line tools: gh, lazygit, lazydocker, docker-compose, pre-commit, node, tmux, wget, rsync, bind (dig), doggo, telnet, wireguard-tools, fd, bat, eza, procs, dust, duf, btop, navi, fastfetch, mole
+- Shell: zsh, fzf, zoxide, starship, zsh-autosuggestions, zsh-syntax-highlighting, zsh-completions, fzf-tab, chezmoi, atuin. How they get loaded depends on your `.zshrc` (in `$ZDOTDIR` if set, otherwise `~`): see [The shell setup](#the-shell-setup).
+- Oh My Zsh (not in Homebrew: the script runs its official installer), in `$ZSH` if set, otherwise in the installer's default folder (`$ZDOTDIR/ohmyzsh` when `ZDOTDIR` is set, else `~/.oh-my-zsh`), only if that folder does not exist yet. If you set `ZDOTDIR` and your `.zshrc` expects `~/.oh-my-zsh`, export `ZSH` before running the script, or Oh My Zsh lands where your `.zshrc` does not look. The installer keeps `.zshrc` and does not change the login shell. An existing folder is skipped, as Oh My Zsh updates itself; if it has no `oh-my-zsh.sh`, the script says so.
 
 With `--dev` the script also removes group and other write from `/opt/homebrew/share`, and recursively from `share/zsh` (as the zsh-completions caveat says) and `share/zsh-completions`: otherwise zsh and Oh My Zsh reject the completion folders as insecure. If that fails, or Oh My Zsh cannot be installed, the script prints a warning and goes on.
+
+### The shell setup
+
+With `--dev`, what the script does with `.zshrc` depends on whether you already have one:
+
+- **No `.zshrc`**: it writes the starter .zshrc, [`zsh/starter.zshrc`](zsh/starter.zshrc), which loads Oh My Zsh and every Shell tool above except chezmoi, in an order that works. It is written once and is yours from then on: a re-run never rewrites it, so later changes to the starter do not reach you. To get the current one, rename your `.zshrc` and run the script again. If the starter cannot be downloaded or written, the script warns and goes on, and the Oh My Zsh installer writes its own template instead.
+- **A `.zshrc` already there** (your dotfiles, hand-written, or made by another installer): it is never rewritten or reordered. The script only appends the Atuin line if no line contains `atuin init zsh`, and at the end prints a `Note:` naming the tools the file does not mention (commented lines do not count), so you can copy their lines from the starter. If your dotfiles (chezmoi) manage `.zshrc`, put the Atuin line there and the file stays as it is.
+- **A `.zshrc` symlink to a missing file** (dotfiles not applied yet): left alone, with a warning to restore its target and run the script again.
+
+Why the script never edits an existing `.zshrc` beyond that: [ADR 0001](docs/adr/0001-starter-zshrc-only-when-missing.md).
 
 Claude Code comes from the `claude-code@latest` cask, which conflicts with the stable `claude-code` cask. If the stable one is already installed, remove it first with `brew uninstall --cask claude-code`: your settings in `~/.claude` stay.
 

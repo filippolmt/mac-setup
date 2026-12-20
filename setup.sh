@@ -1,7 +1,8 @@
 #!/bin/bash
 # Installs the base app list with Homebrew; --dev adds the developer list.
-# Also makes zsh load Homebrew (.zprofile) and, with --dev, Atuin (.zshrc), in $ZDOTDIR or ~.
-# With --dev it also installs Oh My Zsh when its folder is missing, keeping an existing .zshrc.
+# Also makes zsh load Homebrew (.zprofile), in $ZDOTDIR or ~. With --dev it installs Oh My Zsh
+# when its folder is missing and writes the starter .zshrc (zsh/starter.zshrc) when there is no
+# .zshrc; an existing .zshrc only gets the Atuin line, and a note on the shell tools it misses.
 # Re-runs install what is missing, upgrade what is listed and never remove anything.
 #
 # Run from a clone (./setup.sh) to use the lists next to the script, or piped:
@@ -15,16 +16,61 @@ die() {
   exit 1
 }
 
-# Sets list_path to a list in brewfiles/: the local copy, or a download when piped.
-# A global, not stdout: inside $(…) bash would turn off set -e for the function.
-list_file() {
+# Usage: repo_file fatal|warn PATH DESCRIPTION
+# Sets repo_path to the file at PATH in this repository: the local copy, or a download from
+# MAC_SETUP_REF when piped. repo_source is where a person can read it: the local path, or the
+# download URL. When the file cannot be had, fatal stops with die; warn prints a Warning:
+# and leaves repo_path empty, for a file the apps do not depend on.
+# Globals, not stdout: inside $(…) bash would turn off set -e for the function.
+repo_file() {
+  local on_failure="$1" message=""
   if [[ -z "${tmp_dir}" ]]; then
-    list_path="${script_dir}/brewfiles/$1"
-    return
+    repo_path="${script_dir}/$2"
+    repo_source="${repo_path}"
+    [[ -f "${repo_path}" ]] ||
+      message="Could not find $3 at ${repo_path}. Update your clone (git pull) or run the piped command instead."
+  else
+    repo_source="https://raw.githubusercontent.com/filippolmt/mac-setup/${ref}/$2"
+    repo_path="${tmp_dir}/$(basename "$2")"
+    curl -fsSL "${repo_source}" -o "${repo_path}" ||
+      message="Could not download $3 from ${repo_source}. See the curl error above, then run the command again."
   fi
-  local url="https://raw.githubusercontent.com/filippolmt/mac-setup/${ref}/brewfiles/$1"
-  curl -fsSL "${url}" -o "${tmp_dir}/$1" || die "Could not download the app list from ${url}. See the curl error above, then run the command again."
-  list_path="${tmp_dir}/$1"
+  [[ -n "${message}" ]] || return 0
+  [[ "${on_failure}" == warn ]] || die "${message}"
+  echo "Warning: ${message}"
+  repo_path=""
+}
+
+# Copies the starter .zshrc ($2) to .zshrc ($1), only when there is none: an existing one
+# (dotfiles, hand-written, another installer's) is never rewritten. See
+# docs/adr/0001-starter-zshrc-only-when-missing.md. With no starter ($2 empty: its download
+# failed and was reported) or a failed copy, the run goes on: the apps are installed.
+write_starter_zshrc() {
+  [[ ! -e "$1" && ! -L "$1" && -n "$2" ]] || return 0
+  if cp "$2" "$1"; then
+    echo "Wrote the starter .zshrc to $1: it loads Oh My Zsh and the shell tools."
+  else
+    echo "Warning: could not write the starter .zshrc to $1 (see the error above). Fix the cause and run this script again."
+  fi
+}
+
+# Prints a Note: naming the shell tools that .zshrc ($1) does not mention, ignoring commented
+# lines, and where to read the starter .zshrc ($2). A mention in any form is enough (`zoxide
+# init`, Oh My Zsh's `plugins=(... zoxide)`, a plugin manager): whether and in which order they
+# load is the person's. Oh My Zsh counts only through oh-my-zsh.sh, the file that loads it.
+# Not listed: Atuin, whose line setup.sh appends itself, and chezmoi, which nothing loads.
+note_unmentioned_shell_tools() {
+  local text missing=() tool
+  text="$(grep -v '^[[:space:]]*#' "$1" 2>/dev/null || true)"
+  grep -q 'oh-my-zsh\.sh' <<<"${text}" || missing+=("Oh My Zsh")
+  for tool in zsh-completions fzf fzf-tab zoxide starship zsh-autosuggestions zsh-syntax-highlighting; do
+    # The name as a word: fzf-tab does not count as fzf.
+    grep -Eq "(^|[^[:alnum:]_-])${tool}([^[:alnum:]_-]|\$)" <<<"${text}" || missing+=("${tool}")
+  done
+  [[ ${#missing[@]} -gt 0 ]] || return 0
+  local names
+  names="$(printf '%s, ' "${missing[@]}")"
+  echo "Note: $1 does not mention ${names%, }. The starter .zshrc shows their lines in a working order: $2"
 }
 
 # Appends line ($3) to file ($1) unless a line matches the grep pattern ($2).
@@ -73,7 +119,7 @@ secure_zsh_completions() {
 # is set and is not ~, else ~/.oh-my-zsh), only when nothing is there yet: an existing folder is
 # skipped (Oh My Zsh updates itself) and the installer would stop with an error on it anyway.
 # One without oh-my-zsh.sh is still skipped, with a warning: zsh cannot load it.
-# KEEP_ZSHRC keeps an existing .zshrc (chezmoi); with none, the installer writes its template.
+# KEEP_ZSHRC keeps .zshrc: an existing one, or the starter .zshrc written just before.
 install_oh_my_zsh() {
   local omz_dir="${HOME}/.oh-my-zsh"
   [[ -z "${ZDOTDIR:-}" || "${ZDOTDIR}" == "${HOME}" ]] || omz_dir="${ZDOTDIR}/ohmyzsh"
@@ -110,8 +156,10 @@ main() {
   keepalive_pid=""
   trap '[[ -z "$keepalive_pid" ]] || kill "$keepalive_pid" 2>/dev/null; [[ -z "$tmp_dir" ]] || rm -rf "$tmp_dir"' EXIT
 
+  # From a clone when BASH_SOURCE is a file with brewfiles/ next to it. Piped, bash 3.2 leaves
+  # BASH_SOURCE empty but bash 5 (e.g. `| /opt/homebrew/bin/bash`) sets it to bash's own path.
   local source="${BASH_SOURCE[0]:-}"
-  if [[ -n "${source}" && -f "${source}" ]]; then
+  if [[ -n "${source}" && -f "${source}" && -d "$(dirname "${source}")/brewfiles" ]]; then
     script_dir="$(cd "$(dirname "${source}")" && pwd)"
   else
     tmp_dir="$(mktemp -d)"
@@ -119,11 +167,15 @@ main() {
 
   local list brewfile brewfiles=()
   for list in "${lists[@]}"; do
-    list_file "${list}.Brewfile"
-    brewfile="${list_path}"
-    [[ -f "${brewfile}" ]] || die "App list not found: ${brewfile}"
-    brewfiles+=("${brewfile}")
+    repo_file fatal "brewfiles/${list}.Brewfile" "the app list"
+    brewfiles+=("${repo_path}")
   done
+  local starter="" starter_source=""
+  if ${dev}; then
+    repo_file warn zsh/starter.zshrc "the starter .zshrc"
+    starter="${repo_path}"
+    starter_source="${repo_source}"
+  fi
 
   echo "NetBird installs a system service: enter your Mac password if asked."
   echo "If macOS asks whether to open \"Netbird UI\", click Open: setup waits until you do."
@@ -149,6 +201,7 @@ main() {
 
   # Load Homebrew in new Terminal windows. Same check as the installer's, so a `shellenv zsh` line counts too.
   local zdotdir="${ZDOTDIR:-${HOME}}"
+  local zshrc="${zdotdir}/.zshrc"
   append_once "${zdotdir}/.zprofile" "eval \"\\\$(${brew_prefix}/bin/brew shellenv[^\"]*)\"" "eval \"\$(${brew_prefix}/bin/brew shellenv)\""
 
   # Never call `brew bundle cleanup`: apps outside the lists must stay.
@@ -158,15 +211,25 @@ main() {
       die "Some apps failed to install (see the brew output above). Fix the cause and run this script again."
   done
 
+  # A .zshrc symlink to a missing file (dotfiles not applied yet) is left alone: writing
+  # through it would create the dotfiles' target, and zsh reads nothing from it anyway.
+  local zshrc_broken=false
+  if [[ -L "${zshrc}" && ! -e "${zshrc}" ]]; then
+    zshrc_broken=true
+  fi
+
   if ${dev}; then
     # After brew bundle, which can leave share/ group-writable.
     secure_zsh_completions "${brew_prefix}"
-    # Before the Atuin line: with no .zshrc yet, the installer writes its template first.
+    # Before Oh My Zsh, whose installer keeps it, and before the Atuin line, which it already has.
+    write_starter_zshrc "${zshrc}" "${starter}"
     install_oh_my_zsh
 
     # Atuin replaces the shell history search only once zsh loads it.
     # The command -v guard keeps new shells quiet if atuin is later uninstalled.
-    append_once "${zdotdir}/.zshrc" 'atuin init zsh' "command -v atuin >/dev/null && eval \"\$(atuin init zsh)\""
+    if ! ${zshrc_broken}; then
+      append_once "${zshrc}" 'atuin init zsh' "command -v atuin >/dev/null && eval \"\$(atuin init zsh)\""
+    fi
   fi
 
   echo "Done: every app is installed (lists: ${lists[*]})."
@@ -181,6 +244,12 @@ main() {
     *) echo "Note: Could not check FileVault (fdesetup exit code ${filevault_rc}). Check it in System Settings > Privacy & Security > FileVault." ;;
   esac
 
+  if ${dev} && ${zshrc_broken}; then
+    echo "Warning: ${zshrc} is a symlink to a missing file, so zsh loads nothing from it and this script left it alone."
+    echo "Restore its target (for example with chezmoi apply) and run this script again."
+  elif ${dev}; then
+    note_unmentioned_shell_tools "${zshrc}" "${starter_source}"
+  fi
   echo "NetBird is installed but not connected to any network: open Netbird UI from Applications and connect it yourself."
 }
 
