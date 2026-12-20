@@ -202,6 +202,13 @@ main() {
   # Load Homebrew in new Terminal windows. Same check as the installer's, so a `shellenv zsh` line counts too.
   local zdotdir="${ZDOTDIR:-${HOME}}"
   local zshrc="${zdotdir}/.zshrc"
+  # A ZDOTDIR that does not exist yet (dotfiles not applied) is created, as the Oh My Zsh
+  # installer would: zsh reads its startup files from there.
+  if [[ ! -d "${zdotdir}" ]]; then
+    mkdir -p "${zdotdir}" ||
+      die "Could not create ZDOTDIR ${zdotdir} (see the error above). Create it, or unset ZDOTDIR, and run this script again."
+    echo "Created ZDOTDIR ${zdotdir}: zsh reads its startup files from there."
+  fi
   append_once "${zdotdir}/.zprofile" "eval \"\\\$(${brew_prefix}/bin/brew shellenv[^\"]*)\"" "eval \"\$(${brew_prefix}/bin/brew shellenv)\""
 
   # Never call `brew bundle cleanup`: apps outside the lists must stay.

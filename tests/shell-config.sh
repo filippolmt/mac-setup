@@ -205,4 +205,10 @@ for f in .zprofile .zshrc; do
   [[ "${n}" == 1 ]] || fail "ZDOTDIR ${f}:" "${zdot}/${f}"
 done
 cmp -s "${stubs}/.zshrc" "${stubs}/zshrc.before" || fail "a ZDOTDIR run changed ~/.zshrc:" "${stubs}/.zshrc"
+# A ZDOTDIR that does not exist yet is created, and gets the starter .zshrc and the Homebrew line.
+zdot="${stubs}/not-yet/zdot"
+run --dev
+grep -q "^Created ZDOTDIR ${zdot}" "${stubs}/out" || fail "no message about creating ZDOTDIR:" "${stubs}/out"
+cmp -s "${zdot}/.zshrc" "${repo}/zsh/starter.zshrc" || fail "the new ZDOTDIR did not get the starter .zshrc:" "${zdot}/.zshrc"
+grep -q 'brew shellenv' "${zdot}/.zprofile" || fail "the new ZDOTDIR did not get the Homebrew line:" "${zdot}/.zprofile"
 echo "ok: shell config"
