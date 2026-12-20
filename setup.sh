@@ -115,9 +115,12 @@ secure_zsh_completions() {
   echo "zsh may call its completion folders insecure. Fix their permissions and run this script again."
 }
 
-# Installs Oh My Zsh in the installer's default folder ($ZSH, else $ZDOTDIR/ohmyzsh when ZDOTDIR
-# is set and is not ~, else ~/.oh-my-zsh), only when nothing is there yet: an existing folder is
-# skipped (Oh My Zsh updates itself) and the installer would stop with an error on it anyway.
+# Installs Oh My Zsh in its folder: $ZSH, else $ZDOTDIR/ohmyzsh when ZDOTDIR is set and is not ~,
+# else ~/.oh-my-zsh. This rule is ours: it matches the installer's default, so a hand-made install
+# is found, but the installer always gets ZSH and never picks another folder. zsh/starter.zshrc
+# repeats it, and tests/shell-config.sh checks the two agree.
+# Installs only when nothing is there yet: an existing folder is skipped (Oh My Zsh updates
+# itself) and the installer would stop with an error on it anyway.
 # One without oh-my-zsh.sh is still skipped, with a warning: zsh cannot load it.
 # KEEP_ZSHRC keeps .zshrc: an existing one, or the starter .zshrc written just before.
 install_oh_my_zsh() {

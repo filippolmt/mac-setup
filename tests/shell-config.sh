@@ -63,6 +63,15 @@ run() {
   MAC_SETUP_TEST_BREW_PREFIX="${prefix}" ZSH="" ZDOTDIR="${zdot:-}" HOME="${stubs}" PATH="${stubs}:${PATH}" "${repo}/setup.sh" "$@" >"${stubs}/out" 2>&1 ||
     fail "setup.sh $* failed:" "${stubs}/out"
 }
+# zsh, reading the starter .zshrc from ZDOTDIR $1 (empty: HOME), must use the Oh My Zsh folder $2 that
+# setup.sh installed: the folder rule is written in both. Only Homebrew's test prefix and the
+# system's own commands, so none of the developer's tools load.
+starter_uses_omz_folder() {
+  local used
+  used="$(env -i HOME="${stubs}" ZDOTDIR="$1" HOMEBREW_PREFIX="${prefix}" PATH=/usr/bin:/bin \
+    zsh -f -c 'source "${ZDOTDIR:-$HOME}/.zshrc"; print -r -- "$ZSH"' 2>&1 | tail -n 1 || true)"
+  [[ "${used}" == "$2" ]] || fail "the starter .zshrc uses Oh My Zsh in '${used}', setup.sh installed it in '$2'"
+}
 # As run, but piped into bash as the README's curl command does: files come from the curl stub.
 run_piped() {
   MAC_SETUP_REF=test-ref FAKE_REPO="${repo}" MAC_SETUP_TEST_BREW_PREFIX="${prefix}" ZSH="" ZDOTDIR="${zdot:-}" HOME="${stubs}" PATH="${stubs}:${PATH}" \
@@ -165,6 +174,7 @@ run --dev
 grep -q "^Wrote the starter .zshrc to ${stubs}/.zshrc" "${stubs}/out" || fail "no message about the starter .zshrc:" "${stubs}/out"
 run --dev
 cmp -s "${stubs}/.zshrc" "${repo}/zsh/starter.zshrc" || fail ".zshrc in HOME is not the starter .zshrc after two runs:" "${stubs}/.zshrc"
+starter_uses_omz_folder "" "${stubs}/.oh-my-zsh"
 n="$(grep -c 'atuin init zsh' "${stubs}/.zshrc" || true)"
 [[ "${n}" == 1 ]] || fail "Atuin line ${n} times in the starter .zshrc after two runs:" "${stubs}/.zshrc"
 if grep -q '^Note:\|^Wrote the starter' "${stubs}/out"; then fail "a re-run wrote the starter again or noted it:" "${stubs}/out"; fi
@@ -200,6 +210,7 @@ run --dev
 if grep -q '^Note:' "${stubs}/out"; then fail "note after writing the starter .zshrc:" "${stubs}/out"; fi
 run --dev
 cmp -s "${zdot}/.zshrc" "${repo}/zsh/starter.zshrc" || fail "ZDOTDIR .zshrc is not the starter .zshrc after two runs:" "${zdot}/.zshrc"
+starter_uses_omz_folder "${zdot}" "${zdot}/ohmyzsh"
 for f in .zprofile .zshrc; do
   n="$(grep -c 'brew shellenv\|atuin init zsh' "${zdot}/${f}" || true)"
   [[ "${n}" == 1 ]] || fail "ZDOTDIR ${f}:" "${zdot}/${f}"

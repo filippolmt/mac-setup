@@ -11,7 +11,8 @@
 # Completion folders, including zsh-completions, before compinit.
 fpath=("$HOMEBREW_PREFIX/share/zsh-completions" "$HOMEBREW_PREFIX/share/zsh/site-functions" $fpath)
 
-# Oh My Zsh, in the folder its installer picks. No theme: starship draws the prompt.
+# Oh My Zsh, in the folder setup.sh installs it in (the installer's default, too).
+# No theme: starship draws the prompt.
 if [[ -z $ZSH ]]; then
   if [[ -n $ZDOTDIR && $ZDOTDIR != "$HOME" ]]; then ZSH="$ZDOTDIR/ohmyzsh"; else ZSH="$HOME/.oh-my-zsh"; fi
 fi
