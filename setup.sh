@@ -156,8 +156,10 @@ main() {
   keepalive_pid=""
   trap '[[ -z "$keepalive_pid" ]] || kill "$keepalive_pid" 2>/dev/null; [[ -z "$tmp_dir" ]] || rm -rf "$tmp_dir"' EXIT
 
+  # From a clone when BASH_SOURCE is a file with brewfiles/ next to it. Piped, bash 3.2 leaves
+  # BASH_SOURCE empty but bash 5 (e.g. `| /opt/homebrew/bin/bash`) sets it to bash's own path.
   local source="${BASH_SOURCE[0]:-}"
-  if [[ -n "${source}" && -f "${source}" ]]; then
+  if [[ -n "${source}" && -f "${source}" && -d "$(dirname "${source}")/brewfiles" ]]; then
     script_dir="$(cd "$(dirname "${source}")" && pwd)"
   else
     tmp_dir="$(mktemp -d)"
