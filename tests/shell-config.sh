@@ -49,7 +49,14 @@ exec /bin/chmod "$@"
 STUB
 chmod +x "${stubs}"/*
 prefix="${stubs}/homebrew"
-mkdir -p "${prefix}/share/zsh/site-functions" "${prefix}/share/zsh-completions"
+mkdir -p "${prefix}/share/zsh/site-functions" "${prefix}/share/zsh-completions" "${prefix}/bin"
+# toolbox stub in the test prefix: logs each call; FAKE_TOOLBOX_FAILS makes it fail.
+cat >"${prefix}/bin/toolbox" <<'STUB'
+#!/bin/sh
+echo "$*" >>"$HOME/toolbox-runs"
+[ -z "$FAKE_TOOLBOX_FAILS" ]
+STUB
+/bin/chmod +x "${prefix}/bin/toolbox"
 chmod -R g+w,o+w "${prefix}/share"
 
 # Prints the message and, if given, the file that shows what went wrong.
@@ -90,7 +97,10 @@ run
 if grep -q atuin "${stubs}/.zshrc"; then fail "base run wrote the Atuin line" "${stubs}/.zshrc"; fi
 [[ ! -e "${stubs}/omz-runs" ]] || fail "base run installed Oh My Zsh"
 if grep -q '^Note:' "${stubs}/out"; then fail "base run printed a note on .zshrc:" "${stubs}/out"; fi
+[[ ! -e "${stubs}/toolbox-runs" ]] || fail "base run called toolbox:" "${stubs}/toolbox-runs"
 run --dev
+runs="$(cat "${stubs}/toolbox-runs" || true)"
+[[ "${runs}" == "bridge install" ]] || fail "--dev did not run toolbox bridge install exactly once:" "${stubs}/toolbox-runs"
 # An existing .zshrc is kept; the run names every shell tool it does not mention.
 # Only the start and the end are checked, so adding a tool does not mean editing this line.
 grep -q "^Note: ${stubs}/.zshrc does not mention Oh My Zsh, zsh-completions, .*: ${repo}/zsh/starter.zshrc\$" "${stubs}/out" ||
@@ -112,6 +122,11 @@ grep -qx 'alias ll="ls -l"' "${stubs}/.zshrc" || fail "the last line of .zshrc w
 # --dev removes group and other write from share and everything in share/zsh and share/zsh-completions.
 writable="$(find "${prefix}/share" \( -perm -g=w -o -perm -o=w \))"
 [[ -z "${writable}" ]] || fail "still group or other writable: ${writable}"
+
+# When toolbox bridge install fails, the run warns and goes on.
+FAKE_TOOLBOX_FAILS=1 run --dev
+grep -q '^Warning: toolbox bridge install failed' "${stubs}/out" || fail "no warning when toolbox bridge install fails:" "${stubs}/out"
+grep -q '^Done:' "${stubs}/out" || fail "the run stopped when toolbox bridge install failed:" "${stubs}/out"
 
 # When chmod fails, the run warns and goes on.
 FAKE_CHMOD_FAILS=1 run --dev

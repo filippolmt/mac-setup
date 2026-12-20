@@ -3,6 +3,7 @@
 # Also makes zsh load Homebrew (.zprofile), in $ZDOTDIR or ~ (a missing $ZDOTDIR is created). With --dev it installs Oh My Zsh
 # when its folder is missing and writes the starter .zshrc (zsh/starter.zshrc) when there is no
 # .zshrc; an existing .zshrc only gets the Atuin line, and a note on the shell tools it misses.
+# With --dev every run also runs `toolbox bridge install`.
 # Re-runs install what is missing, upgrade what is listed and never remove anything.
 #
 # Run from a clone (./setup.sh) to use the lists next to the script, or piped:
@@ -254,6 +255,11 @@ main() {
     if ! ${zshrc_broken}; then
       append_once "${zshrc}" 'atuin init zsh' "command -v atuin >/dev/null && eval \"\$(atuin init zsh)\""
     fi
+
+    # Every run, so the bridge's LaunchAgent runs the toolbox brew bundle just installed or upgraded.
+    # Re-running keeps the bridge's token. By path, like brew: tests never reach a real toolbox.
+    "${brew_prefix}/bin/toolbox" bridge install ||
+      echo "Warning: toolbox bridge install failed (see the error above). Fix the cause and run this script again."
   fi
 
   echo "Done: every app is installed (lists: ${lists[*]})."
