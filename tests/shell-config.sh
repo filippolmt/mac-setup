@@ -50,13 +50,17 @@ STUB
 chmod +x "${stubs}"/*
 prefix="${stubs}/homebrew"
 mkdir -p "${prefix}/share/zsh/site-functions" "${prefix}/share/zsh-completions" "${prefix}/bin"
-# toolbox stub in the test prefix: logs each call; FAKE_TOOLBOX_FAILS makes it fail.
+# toolbox stub in the test prefix: logs each call. `bridge status` reports the bridge installed
+# when FAKE_BRIDGE_INSTALLED is set; FAKE_TOOLBOX_FAILS makes any other call fail.
 cat >"${prefix}/bin/toolbox" <<'STUB'
 #!/bin/sh
 echo "$*" >>"$HOME/toolbox-runs"
-[ -z "$FAKE_TOOLBOX_FAILS" ]
+case "$*" in
+  "bridge status") echo "agent installed: ${FAKE_BRIDGE_INSTALLED:-false}" ;;
+  *) [ -z "$FAKE_TOOLBOX_FAILS" ] ;;
+esac
 STUB
-/bin/chmod +x "${prefix}/bin/toolbox"
+chmod +x "${prefix}/bin/toolbox"
 chmod -R g+w,o+w "${prefix}/share"
 
 # Prints the message and, if given, the file that shows what went wrong.
@@ -99,8 +103,9 @@ if grep -q atuin "${stubs}/.zshrc"; then fail "base run wrote the Atuin line" "$
 if grep -q '^Note:' "${stubs}/out"; then fail "base run printed a note on .zshrc:" "${stubs}/out"; fi
 [[ ! -e "${stubs}/toolbox-runs" ]] || fail "base run called toolbox:" "${stubs}/toolbox-runs"
 run --dev
+# The bridge is not installed: --dev only asks, toolbox keeps it opt-in.
 runs="$(cat "${stubs}/toolbox-runs" || true)"
-[[ "${runs}" == "bridge install" ]] || fail "--dev did not run toolbox bridge install exactly once:" "${stubs}/toolbox-runs"
+[[ "${runs}" == "bridge status" ]] || fail "--dev did more than check a bridge that is not installed:" "${stubs}/toolbox-runs"
 # An existing .zshrc is kept; the run names every shell tool it does not mention.
 # Only the start and the end are checked, so adding a tool does not mean editing this line.
 grep -q "^Note: ${stubs}/.zshrc does not mention Oh My Zsh, zsh-completions, .*: ${repo}/zsh/starter.zshrc\$" "${stubs}/out" ||
@@ -123,8 +128,13 @@ grep -qx 'alias ll="ls -l"' "${stubs}/.zshrc" || fail "the last line of .zshrc w
 writable="$(find "${prefix}/share" \( -perm -g=w -o -perm -o=w \))"
 [[ -z "${writable}" ]] || fail "still group or other writable: ${writable}"
 
+# An installed bridge is reinstalled once per run.
+rm "${stubs}/toolbox-runs"
+FAKE_BRIDGE_INSTALLED=true run --dev
+runs="$(cat "${stubs}/toolbox-runs")"
+[[ "${runs}" == "bridge status"$'\n'"bridge install" ]] || fail "--dev did not reinstall an installed bridge exactly once:" "${stubs}/toolbox-runs"
 # When toolbox bridge install fails, the run warns and goes on.
-FAKE_TOOLBOX_FAILS=1 run --dev
+FAKE_BRIDGE_INSTALLED=true FAKE_TOOLBOX_FAILS=1 run --dev
 grep -q '^Warning: toolbox bridge install failed' "${stubs}/out" || fail "no warning when toolbox bridge install fails:" "${stubs}/out"
 grep -q '^Done:' "${stubs}/out" || fail "the run stopped when toolbox bridge install failed:" "${stubs}/out"
 
