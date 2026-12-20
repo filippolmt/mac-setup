@@ -93,6 +93,10 @@ jobs:
           count=$(grep -c 'brew shellenv' ~/.zprofile || true)
           echo "brew shellenv lines in ~/.zprofile: $count"
           test "$count" = 1
+      # The runner has no .zshrc, so it gets the starter, which already loads Atuin: the file
+      # stays byte for byte the starter, and the Oh My Zsh and compaudit checks run on it.
+      - name: The starter .zshrc was written and left as it is
+        run: cmp ~/.zshrc zsh/starter.zshrc
       - name: zshrc loads Atuin exactly once
         run: |
           count=$(grep -c 'atuin init zsh' ~/.zshrc || true)

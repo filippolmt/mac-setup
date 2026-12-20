@@ -64,8 +64,9 @@ if grep -q atuin "${stubs}/.zshrc"; then fail "base run wrote the Atuin line" "$
 if grep -q '^Note:' "${stubs}/out"; then fail "base run printed a note on .zshrc:" "${stubs}/out"; fi
 run --dev
 # An existing .zshrc is kept; the run names every shell tool it does not load.
-grep -qF "Note: ${stubs}/.zshrc does not load Oh My Zsh, zsh-completions, fzf, fzf-tab, zoxide, starship, zsh-autosuggestions, zsh-syntax-highlighting." "${stubs}/out" ||
-  fail "no note naming every tool an existing .zshrc does not load:" "${stubs}/out"
+# Only the start and the end are checked, so adding a tool does not mean editing this line.
+grep -q "^Note: ${stubs}/.zshrc does not load Oh My Zsh, zsh-completions, .*: ${repo}/zsh/starter.zshrc\$" "${stubs}/out" ||
+  fail "no note naming the tools an existing .zshrc does not load, with the starter's path:" "${stubs}/out"
 run --dev
 runs="$(cat "${stubs}/omz-runs" || true)"
 [[ "${runs}" == "keep=yes chsh=no runzsh=no zsh=${stubs}/.oh-my-zsh" ]] || fail "Oh My Zsh installer not run exactly once, unattended, keeping .zshrc:" "${stubs}/omz-runs"
@@ -90,6 +91,20 @@ printf '%s\n' "eval \"\$(atuin init zsh)\"" >"${stubs}/dotfiles.zshrc"
 cp "${stubs}/dotfiles.zshrc" "${stubs}/.zshrc"
 run --dev
 cmp -s "${stubs}/.zshrc" "${stubs}/dotfiles.zshrc" || fail "setup.sh changed a .zshrc that already loads Atuin:" "${stubs}/.zshrc"
+grep -q '^Note: .* does not load Oh My Zsh,' "${stubs}/out" || fail "no note on an unchanged .zshrc that misses the tools:" "${stubs}/out"
+
+# Any form that names a tool counts: Oh My Zsh's plugins=(), a plugin manager. fzf-tab is not fzf.
+cat >"${stubs}/.zshrc" <<'ZSHRC'
+plugins=(git fzf zoxide)
+source $ZSH/oh-my-zsh.sh
+zinit light Aloxaf/fzf-tab
+ZSHRC
+run --dev
+grep -q 'does not load zsh-completions, starship, zsh-autosuggestions, zsh-syntax-highlighting\.' "${stubs}/out" ||
+  fail "a tool named in another form counted as missing:" "${stubs}/out"
+printf '%s\n' 'source /opt/homebrew/share/fzf-tab/fzf-tab.zsh' >"${stubs}/.zshrc"
+run --dev
+grep -q 'zsh-completions, fzf, zoxide,' "${stubs}/out" || fail "fzf-tab counted as fzf:" "${stubs}/out"
 
 # A .zshrc that loads every tool gets no note; one that names them only in comments does.
 cp "${repo}/zsh/starter.zshrc" "${stubs}/.zshrc"
@@ -121,6 +136,15 @@ grep -q '^Done:' "${stubs}/out" || fail "the run stopped when the Oh My Zsh down
 grep -q 'atuin init zsh' "${stubs}/.zshrc" || fail "no Atuin line after a failed Oh My Zsh download:" "${stubs}/.zshrc"
 mv "${stubs}/omz.ok" "${stubs}/.oh-my-zsh"
 
+# With no .zshrc in ~, the starter is written there; a re-run leaves it as it is, with no note.
+mv "${stubs}/.zshrc" "${stubs}/zshrc.saved"
+run --dev
+grep -q "^Wrote the starter .zshrc to ${stubs}/.zshrc" "${stubs}/out" || fail "no message about the starter .zshrc:" "${stubs}/out"
+run --dev
+cmp -s "${stubs}/.zshrc" "${repo}/zsh/starter.zshrc" || fail ".zshrc in HOME is not the starter .zshrc after two runs:" "${stubs}/.zshrc"
+if grep -q '^Note:\|^Wrote the starter' "${stubs}/out"; then fail "a re-run wrote the starter again or noted it:" "${stubs}/out"; fi
+mv "${stubs}/zshrc.saved" "${stubs}/.zshrc"
+
 # With ZDOTDIR set and no .zshrc there, zsh reads its files from there: Oh My Zsh goes in
 # $ZDOTDIR/ohmyzsh as the installer's default, and .zshrc is the starter, which the Oh My Zsh
 # installer keeps and which already loads Atuin; no note. ~ stays as it was.
@@ -129,8 +153,9 @@ mkdir "${zdot}"
 cp "${stubs}/.zshrc" "${stubs}/zshrc.before"
 run --dev
 [[ -d "${zdot}/ohmyzsh" ]] || fail "ZDOTDIR run did not install Oh My Zsh in \$ZDOTDIR/ohmyzsh:" "${stubs}/omz-runs"
-cmp -s "${zdot}/.zshrc" "${repo}/zsh/starter.zshrc" || fail "ZDOTDIR .zshrc is not the starter .zshrc:" "${zdot}/.zshrc"
 if grep -q '^Note:' "${stubs}/out"; then fail "note after writing the starter .zshrc:" "${stubs}/out"; fi
+run --dev
+cmp -s "${zdot}/.zshrc" "${repo}/zsh/starter.zshrc" || fail "ZDOTDIR .zshrc is not the starter .zshrc after two runs:" "${zdot}/.zshrc"
 for f in .zprofile .zshrc; do
   n="$(grep -c 'brew shellenv\|atuin init zsh' "${zdot}/${f}" || true)"
   [[ "${n}" == 1 ]] || fail "ZDOTDIR ${f}:" "${zdot}/${f}"

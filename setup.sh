@@ -1,7 +1,8 @@
 #!/bin/bash
 # Installs the base app list with Homebrew; --dev adds the developer list.
-# Also makes zsh load Homebrew (.zprofile) and, with --dev, Atuin (.zshrc), in $ZDOTDIR or ~.
-# With --dev it also installs Oh My Zsh when its folder is missing, keeping an existing .zshrc.
+# Also makes zsh load Homebrew (.zprofile), in $ZDOTDIR or ~. With --dev it installs Oh My Zsh
+# when its folder is missing and writes the starter .zshrc (zsh/starter.zshrc) when there is no
+# .zshrc; an existing .zshrc only gets the Atuin line, and a note on the shell tools it misses.
 # Re-runs install what is missing, upgrade what is listed and never remove anything.
 #
 # Run from a clone (./setup.sh) to use the lists next to the script, or piped:
@@ -15,17 +16,20 @@ die() {
   exit 1
 }
 
-# Sets repo_path to the file at path $1 in this repository, described as $2 in errors:
-# the local copy, or a download from MAC_SETUP_REF when piped.
-# A global, not stdout: inside $(…) bash would turn off set -e for the function.
+# Sets repo_path to the file at path $1 in this repository, described as $2 in errors: the
+# local copy, or a download from MAC_SETUP_REF when piped. repo_source is where a person can
+# read it: the local path, or the download URL.
+# Globals, not stdout: inside $(…) bash would turn off set -e for the function.
 repo_file() {
   if [[ -z "${tmp_dir}" ]]; then
     repo_path="${script_dir}/$1"
-    return
+    repo_source="${repo_path}"
+  else
+    repo_source="https://raw.githubusercontent.com/filippolmt/mac-setup/${ref}/$1"
+    repo_path="${tmp_dir}/$(basename "$1")"
+    curl -fsSL "${repo_source}" -o "${repo_path}" || die "Could not download $2 from ${repo_source}. See the curl error above, then run the command again."
   fi
-  local url="https://raw.githubusercontent.com/filippolmt/mac-setup/${ref}/$1"
-  repo_path="${tmp_dir}/$(basename "$1")"
-  curl -fsSL "${url}" -o "${repo_path}" || die "Could not download $2 from ${url}. See the curl error above, then run the command again."
+  [[ -f "${repo_path}" ]] || die "Could not find $2 at ${repo_path}."
 }
 
 # Writes the starter .zshrc ($1) as .zshrc in ${ZDOTDIR:-~}, only when there is none:
@@ -34,32 +38,29 @@ repo_file() {
 write_starter_zshrc() {
   local zshrc="${ZDOTDIR:-${HOME}}/.zshrc"
   [[ ! -e "${zshrc}" && ! -L "${zshrc}" ]] || return 0
-  mkdir -p "$(dirname "${zshrc}")"
-  cp "$1" "${zshrc}"
+  if ! { mkdir -p "$(dirname "${zshrc}")" && cp "$1" "${zshrc}"; }; then
+    die "Could not write the starter .zshrc to ${zshrc} (see the error above). Fix the cause and run this script again."
+  fi
   echo "Wrote the starter .zshrc to ${zshrc}: it loads Oh My Zsh and the shell tools."
 }
 
 # Prints a Note: naming the shell tools of the developer list that .zshrc in ${ZDOTDIR:-~}
-# does not mention, ignoring commented lines. Mentioned is enough: the order is the person's.
+# does not mention, ignoring commented lines, and where to read the starter ($1). Mentioned
+# is enough, in any form (`zoxide init`, Oh My Zsh's `plugins=(... zoxide)`, a plugin manager):
+# the order is the person's. Oh My Zsh counts only through oh-my-zsh.sh, the file that loads it.
+# Not listed: Atuin, whose line setup.sh appends itself, and chezmoi, which nothing loads.
 note_unloaded_shell_tools() {
-  local zshrc="${ZDOTDIR:-${HOME}}/.zshrc" text missing=() entry
+  local zshrc="${ZDOTDIR:-${HOME}}/.zshrc" text missing=() tool
   text="$(grep -v '^[[:space:]]*#' "${zshrc}" 2>/dev/null || true)"
-  # Each entry: tool name, then an extended regex for the lines that load it.
-  for entry in \
-    'Oh My Zsh|oh-my-zsh\.sh' \
-    'zsh-completions|zsh-completions' \
-    'fzf|fzf --zsh|\.fzf\.zsh|fzf/shell/' \
-    'fzf-tab|fzf-tab\.(plugin\.)?zsh' \
-    'zoxide|zoxide init' \
-    'starship|starship init' \
-    'zsh-autosuggestions|zsh-autosuggestions' \
-    'zsh-syntax-highlighting|zsh-syntax-highlighting'; do
-    grep -Eq "${entry#*|}" <<<"${text}" || missing+=("${entry%%|*}")
+  grep -q 'oh-my-zsh\.sh' <<<"${text}" || missing+=("Oh My Zsh")
+  for tool in zsh-completions fzf fzf-tab zoxide starship zsh-autosuggestions zsh-syntax-highlighting; do
+    # The name as a word: fzf-tab does not count as fzf.
+    grep -Eq "(^|[^[:alnum:]_-])${tool}([^[:alnum:]_-]|\$)" <<<"${text}" || missing+=("${tool}")
   done
   [[ ${#missing[@]} -gt 0 ]] || return 0
   local names
   names="$(printf '%s, ' "${missing[@]}")"
-  echo "Note: ${zshrc} does not load ${names%, }. zsh/starter.zshrc in this repository shows the lines, in a working order."
+  echo "Note: ${zshrc} does not load ${names%, }. The starter .zshrc shows their lines in a working order: $1"
 }
 
 # Appends line ($3) to file ($1) unless a line matches the grep pattern ($2).
@@ -108,7 +109,7 @@ secure_zsh_completions() {
 # is set and is not ~, else ~/.oh-my-zsh), only when nothing is there yet: an existing folder is
 # skipped (Oh My Zsh updates itself) and the installer would stop with an error on it anyway.
 # One without oh-my-zsh.sh is still skipped, with a warning: zsh cannot load it.
-# KEEP_ZSHRC keeps an existing .zshrc (chezmoi); with none, the installer writes its template.
+# KEEP_ZSHRC keeps .zshrc: an existing one, or the starter .zshrc written just before.
 install_oh_my_zsh() {
   local omz_dir="${HOME}/.oh-my-zsh"
   [[ -z "${ZDOTDIR:-}" || "${ZDOTDIR}" == "${HOME}" ]] || omz_dir="${ZDOTDIR}/ohmyzsh"
@@ -156,13 +157,13 @@ main() {
   for list in "${lists[@]}"; do
     repo_file "brewfiles/${list}.Brewfile" "the app list"
     brewfile="${repo_path}"
-    [[ -f "${brewfile}" ]] || die "App list not found: ${brewfile}"
     brewfiles+=("${brewfile}")
   done
-  local starter=""
+  local starter="" starter_source=""
   if ${dev}; then
     repo_file zsh/starter.zshrc "the starter .zshrc"
     starter="${repo_path}"
+    starter_source="${repo_source}"
   fi
 
   echo "NetBird installs a system service: enter your Mac password if asked."
@@ -223,7 +224,7 @@ main() {
   esac
 
   if ${dev}; then
-    note_unloaded_shell_tools
+    note_unloaded_shell_tools "${starter_source}"
   fi
   echo "NetBird is installed but not connected to any network: open Netbird UI from Applications and connect it yourself."
 }
