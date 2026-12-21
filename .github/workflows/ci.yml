@@ -116,5 +116,8 @@ jobs:
           # Only its own output goes to the file, not what .zshrc prints on startup.
           zsh -i -c 'compaudit >"$1" 2>&1' _ "$RUNNER_TEMP/compaudit.txt"
           if [ -s "$RUNNER_TEMP/compaudit.txt" ]; then cat "$RUNNER_TEMP/compaudit.txt"; exit 1; fi
+      # The first run started it; the later runs found it configured and left it alone.
+      - name: brew autoupdate runs
+        run: brew autoupdate status | tee /dev/stderr | grep -F "Autoupdate is installed and running"
       - name: Homebrew installer skipped when brew is present
         run: if grep -F "Installing Homebrew" run1.log; then exit 1; fi

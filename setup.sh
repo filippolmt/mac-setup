@@ -10,6 +10,8 @@
 #   curl -fsSL https://raw.githubusercontent.com/filippolmt/mac-setup/main/setup.sh | bash
 #   curl -fsSL https://raw.githubusercontent.com/filippolmt/mac-setup/main/setup.sh | bash -s -- --dev
 # Piped, the lists are downloaded from MAC_SETUP_REF (branch, tag or commit; default main).
+# With --dev it also starts `brew autoupdate` (a daily upgrade of every Homebrew app) unless it is
+# already configured, so the apps stay current between runs.
 set -euo pipefail
 
 die() {
@@ -249,6 +251,16 @@ main() {
     # Before Oh My Zsh, whose installer keeps it, and before the Atuin line, which it already has.
     write_starter_zshrc "${zshrc}" "${starter}"
     install_oh_my_zsh
+
+    # Only when never configured: start fails if it already runs, and a stopped or changed
+    # setup is the user's choice. No --greedy: those casks update themselves. No --immediate:
+    # this run has just upgraded everything.
+    local autoupdate_status=""
+    autoupdate_status="$(brew autoupdate status 2>&1)" || true
+    if grep -qF "Autoupdate is not configured" <<<"${autoupdate_status}"; then
+      brew autoupdate start 1d --upgrade --cleanup --sudo ||
+        echo "Warning: brew autoupdate start failed (see the error above), so apps upgrade only when this script runs. Fix the cause and run this script again."
+    fi
 
     # Atuin replaces the shell history search only once zsh loads it.
     # The command -v guard keeps new shells quiet if atuin is later uninstalled.

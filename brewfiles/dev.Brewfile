@@ -55,3 +55,8 @@ brew "fzf-tab"
 brew "chezmoi"
 # setup.sh --dev also appends the line that loads Atuin to .zshrc.
 brew "atuin"
+
+# Upgrades: setup.sh --dev starts `brew autoupdate` once, a daily upgrade of these lists.
+tap "domt4/autoupdate", trusted: { command: "autoupdate" }
+# The password prompt for the cask upgrades that need sudo (brew autoupdate --sudo).
+brew "pinentry-mac"
