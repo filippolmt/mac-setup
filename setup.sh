@@ -3,7 +3,8 @@
 # Also makes zsh load Homebrew (.zprofile), in $ZDOTDIR or ~ (a missing $ZDOTDIR is created). With --dev it installs Oh My Zsh
 # when its folder is missing and writes the starter .zshrc (zsh/starter.zshrc) when there is no
 # .zshrc; an existing .zshrc only gets the Atuin line, and a note on the shell tools it misses.
-# With --dev every run also runs `toolbox bridge install` where the bridge is already installed.
+# With --dev every run also runs `toolbox bridge install` where the bridge is already installed,
+# and installs Xcode from the App Store when it is missing.
 # Re-runs install what is missing, upgrade what is listed and never remove anything.
 #
 # Run from a clone (./setup.sh) to use the lists next to the script, or piped:
@@ -265,6 +266,15 @@ main() {
     if grep -q '^agent installed: *true$' <<<"${bridge_status}"; then
       "${brew_prefix}/bin/toolbox" bridge install ||
         echo "Warning: toolbox bridge install failed (see the error above). Fix the cause and run this script again."
+    fi
+
+    # Not in the Brewfile: brew bundle runs mas without sudo, and mas 7 installs only as root.
+    # get, not install: install works only for apps the Apple ID has already got.
+    # Only when missing: the App Store updates it afterwards. MAC_SETUP_TEST_APPLICATIONS is for tests/ only.
+    if [[ ! -d "${MAC_SETUP_TEST_APPLICATIONS:-/Applications}/Xcode.app" ]]; then
+      echo "Installing Xcode from the App Store: this downloads several GB."
+      sudo "${brew_prefix}/bin/mas" get 497799835 ||
+        echo "Warning: Xcode did not install (see the error above). Sign in to the App Store app and run this script again."
     fi
   fi
 

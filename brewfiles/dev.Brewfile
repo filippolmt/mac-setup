@@ -41,6 +41,8 @@ brew "btop"
 brew "navi"
 brew "fastfetch"
 brew "mole"
+# setup.sh --dev installs Xcode with it.
+brew "mas"
 
 # Shell: the tools zsh loads (chezmoi aside). setup.sh --dev writes the starter .zshrc that loads
 # them when there is no .zshrc, otherwise only notes the ones it does not mention.
