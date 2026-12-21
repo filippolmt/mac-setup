@@ -37,6 +37,8 @@ From a few minutes on a Mac that already has Homebrew to roughly half an hour on
 
 Run the same command any time. It installs what is missing and upgrades the listed apps. It never removes an app, including apps you installed yourself.
 
+With `--dev` you do not need to: the script also starts `brew autoupdate`, which upgrades every Homebrew app once a day in the background (apps that update themselves, like Chrome, keep doing so). When an upgrade needs your Mac password, a password window appears. Check it with `brew autoupdate status`, stop it with `brew autoupdate stop`. The script starts it only when it was never set up, so it does not undo a stop or your own options. Upgrades can bring a new major version (for example of Node) and restart running apps or the NetBird connection.
+
 ## Apps
 
 Base list (everyone):
