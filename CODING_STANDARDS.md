@@ -10,7 +10,7 @@ Judgement calls for reviewing changes; shellcheck (`.shellcheckrc`, every check 
 - The Oh My Zsh folder rule is ours, written in `install_oh_my_zsh` and in the starter .zshrc: change both, `tests/shell-config.sh` checks they agree. The installer always gets `ZSH`, so its own default never decides the folder.
 - The starter .zshrc loads every tool of the developer list that zsh has to load (the `# Shell:` group of `brewfiles/dev.Brewfile`, except chezmoi, which nothing loads). A tool added there needs its line in the starter and its name in `note_unmentioned_shell_tools`, except Atuin, whose line `append_once` adds anyway.
 - Every write that a re-run could repeat gets a re-run assertion in `tests/`.
-- Errors stop with `die` and a message that says what to do next. A step whose failure leaves the apps installed and only the shell or a helper less comfortable (folder permissions, an Oh My Zsh folder zsh cannot load, the toolbox bridge still on its old daemon) prints a `Warning:` that says what to do, and the run goes on.
+- Errors stop with `die` and a message that says what to do next. A step whose failure leaves the apps installed and only the shell or a helper less comfortable (folder permissions, an Oh My Zsh folder zsh cannot load, the toolbox bridge still on its old daemon) prints a `Warning:` that says what to do, and the run goes on. So does an app the script cannot install without the user (Xcode needs their App Store sign-in): the final `Done:` line then names it as missing.
 
 ## tests/
 

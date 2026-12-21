@@ -3,7 +3,8 @@
 # Also makes zsh load Homebrew (.zprofile), in $ZDOTDIR or ~ (a missing $ZDOTDIR is created). With --dev it installs Oh My Zsh
 # when its folder is missing and writes the starter .zshrc (zsh/starter.zshrc) when there is no
 # .zshrc; an existing .zshrc only gets the Atuin line, and a note on the shell tools it misses.
-# With --dev every run also runs `toolbox bridge install` where the bridge is already installed.
+# With --dev every run also runs `toolbox bridge install` where the bridge is already installed,
+# and installs Xcode from the App Store when it is missing.
 # Re-runs install what is missing, upgrade what is listed and never remove anything.
 #
 # Run from a clone (./setup.sh) to use the lists next to the script, or piped:
@@ -160,10 +161,24 @@ install_oh_my_zsh() {
     env ZSH="${omz_dir}" KEEP_ZSHRC=yes RUNZSH=no CHSH=no sh -c
 }
 
+readonly xcode_app_id=497799835  # Xcode's App Store id
+
+# Sets xcode_found: Xcode under any name or folder (Xcode-beta.app, xcodes' Xcode-16.4.app,
+# ~/Applications), found by bundle id through Spotlight; /Applications/Xcode.app also when
+# Spotlight is off. MAC_SETUP_TEST_APPLICATIONS is for tests/ only.
+find_xcode() {
+  local spotlight=""
+  spotlight="$(mdfind "kMDItemCFBundleIdentifier == 'com.apple.dt.Xcode'" 2>/dev/null)" || true
+  xcode_found=false
+  if [[ -d "${MAC_SETUP_TEST_APPLICATIONS:-/Applications}/Xcode.app" || -n "${spotlight}" ]]; then
+    xcode_found=true
+  fi
+}
+
 # Everything runs from main, called on the last line: piped, bash has then read the whole
 # script before any command can consume the rest of stdin.
 main() {
-  local lists=(base) dev=false
+  local lists=(base) dev=false xcode_missing=false
   if [[ $# -eq 1 && $1 == --dev ]]; then
     lists+=(dev)
     dev=true
@@ -278,9 +293,29 @@ main() {
       "${brew_prefix}/bin/toolbox" bridge install ||
         echo "Warning: toolbox bridge install failed (see the error above). Fix the cause and run this script again."
     fi
+
+    # Xcode is a dev app but no `mas "Xcode"` Brewfile line: brew bundle runs mas without sudo, and
+    # mas 7 installs only as root. get, not install: install works only for apps the Apple ID has
+    # already got. Only when missing: the App Store updates it afterwards. Checked again after mas,
+    # whose exit code alone is not trusted to mean the app is there.
+    find_xcode
+    if ! ${xcode_found}; then
+      echo "Installing Xcode from the App Store: this downloads several GB."
+      sudo "${brew_prefix}/bin/mas" get "${xcode_app_id}" || true
+      find_xcode
+      if ! ${xcode_found}; then
+        xcode_missing=true
+        echo "Warning: Xcode is not installed (see the mas output above). Sign in to the App Store app,"
+        echo "check the network and the free disk space, then run this script again."
+      fi
+    fi
   fi
 
-  echo "Done: every app is installed (lists: ${lists[*]})."
+  if ${xcode_missing}; then
+    echo "Done: every app is installed except Xcode, see the warning above (lists: ${lists[*]})."
+  else
+    echo "Done: every app is installed (lists: ${lists[*]})."
+  fi
 
   # Read-only check: never change FileVault. isactive exits 0 = on, 1 = off, 2 = on but busy, other = error.
   local filevault_rc=0
