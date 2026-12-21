@@ -159,10 +159,24 @@ install_oh_my_zsh() {
     env ZSH="${omz_dir}" KEEP_ZSHRC=yes RUNZSH=no CHSH=no sh -c
 }
 
+readonly xcode_app_id=497799835  # Xcode's App Store id
+
+# Sets xcode_found: Xcode under any name or folder (Xcode-beta.app, xcodes' Xcode-16.4.app,
+# ~/Applications), found by bundle id through Spotlight; /Applications/Xcode.app also when
+# Spotlight is off. MAC_SETUP_TEST_APPLICATIONS is for tests/ only.
+find_xcode() {
+  local spotlight=""
+  spotlight="$(mdfind "kMDItemCFBundleIdentifier == 'com.apple.dt.Xcode'" 2>/dev/null)" || true
+  xcode_found=false
+  if [[ -d "${MAC_SETUP_TEST_APPLICATIONS:-/Applications}/Xcode.app" || -n "${spotlight}" ]]; then
+    xcode_found=true
+  fi
+}
+
 # Everything runs from main, called on the last line: piped, bash has then read the whole
 # script before any command can consume the rest of stdin.
 main() {
-  local lists=(base) dev=false
+  local lists=(base) dev=false xcode_missing=false
   if [[ $# -eq 1 && $1 == --dev ]]; then
     lists+=(dev)
     dev=true
@@ -268,17 +282,28 @@ main() {
         echo "Warning: toolbox bridge install failed (see the error above). Fix the cause and run this script again."
     fi
 
-    # Not in the Brewfile: brew bundle runs mas without sudo, and mas 7 installs only as root.
-    # get, not install: install works only for apps the Apple ID has already got.
-    # Only when missing: the App Store updates it afterwards. MAC_SETUP_TEST_APPLICATIONS is for tests/ only.
-    if [[ ! -d "${MAC_SETUP_TEST_APPLICATIONS:-/Applications}/Xcode.app" ]]; then
+    # Xcode is a dev app but no `mas "Xcode"` Brewfile line: brew bundle runs mas without sudo, and
+    # mas 7 installs only as root. get, not install: install works only for apps the Apple ID has
+    # already got. Only when missing: the App Store updates it afterwards. Checked again after mas,
+    # whose exit code alone is not trusted to mean the app is there.
+    find_xcode
+    if ! ${xcode_found}; then
       echo "Installing Xcode from the App Store: this downloads several GB."
-      sudo "${brew_prefix}/bin/mas" get 497799835 ||
-        echo "Warning: Xcode did not install (see the error above). Sign in to the App Store app and run this script again."
+      sudo "${brew_prefix}/bin/mas" get "${xcode_app_id}" || true
+      find_xcode
+      if ! ${xcode_found}; then
+        xcode_missing=true
+        echo "Warning: Xcode is not installed (see the mas output above). Sign in to the App Store app,"
+        echo "check the network and the free disk space, then run this script again."
+      fi
     fi
   fi
 
-  echo "Done: every app is installed (lists: ${lists[*]})."
+  if ${xcode_missing}; then
+    echo "Done: every app is installed except Xcode, see the warning above (lists: ${lists[*]})."
+  else
+    echo "Done: every app is installed (lists: ${lists[*]})."
+  fi
 
   # Read-only check: never change FileVault. isactive exits 0 = on, 1 = off, 2 = on but busy, other = error.
   local filevault_rc=0
